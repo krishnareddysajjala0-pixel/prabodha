@@ -794,9 +794,86 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "దయచేసి అన్ని వివరాలను (పేరు, కమిటీ, ఫోన్ నంబరు, చిరునామా) నమోదు చేయండి", Toast.LENGTH_SHORT).show();
             } else {
                 dialog.dismiss();
-                makePdf(name, committee, phone, address);
+                showPdfFormatDialog(name, committee, phone, address);
             }
         });
+    }
+
+    /** Presents Mobile PDF and A4 PDF choices when printing/sharing an order. */
+    void showPdfFormatDialog(String name, String committee, String phone, String address) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(20), dp(18), dp(20), dp(10));
+
+        TextView title = new TextView(this);
+        title.setText("PDF సైజు ఎంచుకోండి");
+        title.setTextSize(17);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setTextColor(Color.rgb(18, 59, 104));
+        container.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("దయచేసి కావలసిన PDF విధానాన్ని ఎంచుకోండి:");
+        sub.setTextSize(13);
+        sub.setTextColor(Color.rgb(90, 95, 105));
+        sub.setPadding(0, dp(4), 0, dp(14));
+        container.addView(sub);
+
+        AlertDialog formatDialog = builder.setView(container)
+                .setNegativeButton("రద్దు చేయండి", (d, w) -> d.dismiss())
+                .create();
+
+        LinearLayout mobileCard = buildPdfOptionCard(
+                "Mobile PDF (మొబైల్ సైజు)",
+                "మొబైల్ స్క్రీన్‌లో సైడ్ స్క్రోల్ లేకుండా స్పష్టంగా కనిపిస్తుంది",
+                green
+        );
+        mobileCard.setOnClickListener(v -> {
+            formatDialog.dismiss();
+            makePdf(name, committee, phone, address, true);
+        });
+        LinearLayout.LayoutParams lpMobile = new LinearLayout.LayoutParams(-1, -2);
+        lpMobile.setMargins(0, 0, 0, dp(10));
+        container.addView(mobileCard, lpMobile);
+
+        LinearLayout a4Card = buildPdfOptionCard(
+                "A4 PDF (ప్రింట్ సైజు)",
+                "సాధారణ A4 పేపర్‌పై ప్రింట్ తీసుకోవడానికి అనుకూలం",
+                Color.rgb(18, 59, 104)
+        );
+        a4Card.setOnClickListener(v -> {
+            formatDialog.dismiss();
+            makePdf(name, committee, phone, address, false);
+        });
+        container.addView(a4Card, new LinearLayout.LayoutParams(-1, -2));
+
+        formatDialog.show();
+    }
+
+    LinearLayout buildPdfOptionCard(String heading, String subtitle, int bgColor) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(bg(bgColor, dp(10)));
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setClickable(true);
+
+        TextView h = new TextView(this);
+        h.setText(heading);
+        h.setTextSize(15);
+        h.setTypeface(null, Typeface.BOLD);
+        h.setTextColor(Color.WHITE);
+        card.addView(h);
+
+        TextView s = new TextView(this);
+        s.setText(subtitle);
+        s.setTextSize(12);
+        s.setTextColor(Color.rgb(235, 242, 250));
+        s.setPadding(0, dp(3), 0, 0);
+        card.addView(s);
+
+        return card;
     }
 
     void refreshCartView(LinearLayout cartContainer, TextView cartTotalTxt) {
@@ -939,7 +1016,7 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
-    void makePdf(String name, String committee, String phone, String address) {
+    void makePdf(String name, String committee, String phone, String address, boolean isMobilePdf) {
         ProgressDialog pd = new ProgressDialog(this);
         pd.setMessage("PDF తయారు చేయబడుతోంది...");
         pd.setCancelable(false);
@@ -951,185 +1028,22 @@ public class MainActivity extends Activity {
                 if (!dir.exists()) {
                     dir.mkdirs();
                 }
-                File file = new File(dir, "IGV_గ్రంథముల_జాబితా.pdf");
+                String fileName = isMobilePdf ? "IGV_గ్రంథముల_జాబితా_Mobile.pdf" : "IGV_గ్రంథముల_జాబితా_A4.pdf";
+                File file = new File(dir, fileName);
 
                 PdfDocument doc = new PdfDocument();
-                int W = 595, H = 842; // Standard A4 Size
-                PdfDocument.PageInfo pi = new PdfDocument.PageInfo.Builder(W, H, 1).create();
-                PdfDocument.Page p = doc.startPage(pi);
-                Canvas c = p.getCanvas();
-
-                Paint pTitle = new Paint(Paint.ANTI_ALIAS_FLAG);
-                pTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                pTitle.setTextAlign(Paint.Align.CENTER);
-                pTitle.setTextSize(17);
-                pTitle.setColor(Color.rgb(18, 59, 104));
-
-                Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
-                pText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-                pText.setTextSize(10.5f);
-                pText.setColor(Color.rgb(30, 30, 30));
-
-                Paint pBold = new Paint(Paint.ANTI_ALIAS_FLAG);
-                pBold.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                pBold.setTextSize(10.5f);
-                pBold.setColor(Color.rgb(18, 59, 104));
-
-                Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
-                pLine.setColor(Color.rgb(200, 200, 200));
-                pLine.setStrokeWidth(1);
-
-                // Document Title & Subtitle
-                c.drawText("ఇందూ జ్ఞానవేదిక ప్రచురణలు", W / 2f, 26, pTitle);
-
-                Paint pSubTitle = new Paint(Paint.ANTI_ALIAS_FLAG);
-                pSubTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                pSubTitle.setTextSize(10f);
-                pSubTitle.setTextAlign(Paint.Align.CENTER);
-                pSubTitle.setColor(green);
-                c.drawText("“త్రైత సిద్ధాంత ఆధ్యాత్మిక గ్రంథములు మానవ జీవితమునకు గొప్ప వెలుగు”", W / 2f, 41, pSubTitle);
-
-                c.drawLine(20, 48, W - 20, 48, pLine);
-
-                // Your Info Section (Compact 2 Lines)
                 String dateStr = new SimpleDateFormat("dd/MM/yyyy, hh:mm a", Locale.US).format(new Date());
 
-                c.drawText("వివరములు:", 25, 62, pBold);
-                c.drawText("పేరు: " + name + "    కమిటీ: " + committee, 25, 76, pText);
-                c.drawText("ఫోన్: " + phone + "    తేదీ: " + dateStr + "    చిరునామా: " + address, 25, 90, pText);
-
-                c.drawLine(20, 98, W - 20, 98, pLine);
-
-                int y = 108;
-                int grandTotal = 0;
-                int grandCount = 0;
-                int serialNo = 1;
-
-                // Count how many distinct languages have selected books
-                int activeLanguagesCount = 0;
-                for (String key : langKeys) {
-                    ArrayList<Book> bList = langMap.get(key);
-                    if (bList != null) {
-                        boolean hasBooks = false;
-                        for (Book b : bList) {
-                            if (b.qty > 0) {
-                                hasBooks = true;
-                                break;
-                            }
-                        }
-                        if (hasBooks) activeLanguagesCount++;
-                    }
+                if (isMobilePdf) {
+                    int W = 400; // Mobile-screen friendly receipt width (pt)
+                    int H = Math.max(220, layoutMobileReceiptPdf(null, W, name, committee, phone, address, dateStr));
+                    PdfDocument.PageInfo pi = new PdfDocument.PageInfo.Builder(W, H, 1).create();
+                    PdfDocument.Page p = doc.startPage(pi);
+                    layoutMobileReceiptPdf(p.getCanvas(), W, name, committee, phone, address, dateStr);
+                    doc.finishPage(p);
+                } else {
+                    writeA4Pdf(doc, name, committee, phone, address, dateStr);
                 }
-
-                // Iterate language-wise to draw language sections, sub-totals, and grand total
-                for (int i = 0; i < langKeys.length; i++) {
-                    ArrayList<Book> bList = langMap.get(langKeys[i]);
-                    if (bList == null) continue;
-
-                    int langSubTotal = 0;
-                    int langSubCount = 0;
-                    boolean sectionHeaderDrawn = false;
-                    int pdfLangColor = langColors[i];
-                    String pdfLangHeader = pdfLangTitles[i];
-
-                    for (Book b : bList) {
-                        if (b.qty > 0) {
-                            if (y > 810) {
-                                doc.finishPage(p);
-                                pi = new PdfDocument.PageInfo.Builder(W, H, doc.getPages().size() + 1).create();
-                                p = doc.startPage(pi);
-                                c = p.getCanvas();
-                                y = 30;
-                            }
-
-                            // Draw Language Section Banner & Table Header
-                            if (!sectionHeaderDrawn) {
-                                // 1. Centered Language Heading Banner (e.g. తెలుగు గ్రంథములు)
-                                Paint pLangBg = new Paint();
-                                pLangBg.setColor(Color.rgb(18, 59, 104));
-                                c.drawRect(20, y, W - 20, y + 18, pLangBg);
-
-                                Paint pLangTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
-                                pLangTxt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                                pLangTxt.setTextSize(10.5f);
-                                pLangTxt.setTextAlign(Paint.Align.CENTER);
-                                pLangTxt.setColor(Color.rgb(255, 215, 0));
-
-                                c.drawText(pdfLangHeader, W / 2f, y + 13, pLangTxt);
-                                y += 22;
-
-                                // 2. Table Header
-                                Paint pHeaderBg = new Paint();
-                                pHeaderBg.setColor(Color.rgb(94, 53, 177));
-                                c.drawRect(20, y, W - 20, y + 18, pHeaderBg);
-
-                                Paint pHeaderTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
-                                pHeaderTxt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                                pHeaderTxt.setTextSize(9.5f);
-                                pHeaderTxt.setColor(Color.WHITE);
-
-                                c.drawText("క్ర.సం", 25, y + 13, pHeaderTxt);
-                                c.drawText("గ్రంథం పేరు", 70, y + 13, pHeaderTxt);
-                                c.drawText("ధర", 380, y + 13, pHeaderTxt);
-                                c.drawText("సంఖ్య", 440, y + 13, pHeaderTxt);
-                                c.drawText("మొత్తం", 500, y + 13, pHeaderTxt);
-
-                                y += 32; // Adequate space below table header so first book row never merges!
-                                sectionHeaderDrawn = true;
-                            }
-
-                            int rowTotal = b.qty * b.price;
-                            langSubTotal += rowTotal;
-                            langSubCount += b.qty;
-                            grandTotal += rowTotal;
-                            grandCount += b.qty;
-
-                            // Book Row Paint with unique non-red language color
-                            Paint pBookRow = new Paint(Paint.ANTI_ALIAS_FLAG);
-                            pBookRow.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                            pBookRow.setTextSize(10f);
-                            pBookRow.setColor(pdfLangColor);
-
-                            c.drawText(String.valueOf(serialNo++), 25, y, pBookRow);
-
-                            String bookName = b.name;
-                            if (bookName.length() > 38) bookName = bookName.substring(0, 36) + "..";
-                            c.drawText(bookName, 70, y, pBookRow);
-
-                            c.drawText("₹" + b.price, 380, y, pBookRow);
-                            c.drawText(String.valueOf(b.qty), 440, y, pBookRow);
-                            c.drawText("₹" + rowTotal, 500, y, pBookRow);
-
-                            y += 16;
-                        }
-                    }
-
-                    // Draw Language Sub-Total ONLY IF books from 2 or more languages are selected!
-                    if (sectionHeaderDrawn && activeLanguagesCount > 1) {
-                        c.drawLine(20, y - 3, W - 20, y - 3, pLine);
-
-                        Paint pSubTotal = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        pSubTotal.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                        pSubTotal.setTextSize(10f);
-                        pSubTotal.setColor(Color.rgb(21, 148, 71));
-
-                        c.drawText(pdfLangHeader + " మొత్తం: " + langSubCount + " గ్రంథములు", 25, y + 12, pSubTotal);
-                        c.drawText("₹" + String.format(Locale.US, "%,d", langSubTotal) + ".00", 500, y + 12, pSubTotal);
-
-                        y += 24;
-                    }
-                }
-
-                // Draw Totals at bottom
-                c.drawLine(20, y - 3, W - 20, y - 3, pLine);
-                y += 16;
-
-                pBold.setTextSize(11.5f);
-                pBold.setColor(Color.rgb(94, 53, 177));
-                c.drawText("మొత్తం అన్ని గ్రంథములు: " + grandCount, 25, y, pBold);
-                c.drawText("మొత్తం వెల: ₹" + String.format(Locale.US, "%,d", grandTotal) + ".00", 350, y, pBold);
-
-                doc.finishPage(p);
 
                 FileOutputStream out = new FileOutputStream(file);
                 doc.writeTo(out);
@@ -1159,6 +1073,426 @@ public class MainActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    int countActiveLanguages() {
+        int activeLanguagesCount = 0;
+        for (String key : langKeys) {
+            ArrayList<Book> bList = langMap.get(key);
+            if (bList != null) {
+                for (Book b : bList) {
+                    if (b.qty > 0) {
+                        activeLanguagesCount++;
+                        break;
+                    }
+                }
+            }
+        }
+        return activeLanguagesCount;
+    }
+
+    /** Generates the standard A4 (595x842 pt) multi-page PDF layout. */
+    void writeA4Pdf(PdfDocument doc, String name, String committee, String phone, String address, String dateStr) {
+        int W = 595, H = 842; // Standard A4 Size
+        PdfDocument.PageInfo pi = new PdfDocument.PageInfo.Builder(W, H, 1).create();
+        PdfDocument.Page p = doc.startPage(pi);
+        Canvas c = p.getCanvas();
+
+        Paint pTitle = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pTitle.setTextAlign(Paint.Align.CENTER);
+        pTitle.setTextSize(17);
+        pTitle.setColor(Color.rgb(18, 59, 104));
+
+        Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        pText.setTextSize(10.5f);
+        pText.setColor(Color.rgb(30, 30, 30));
+
+        Paint pBold = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pBold.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pBold.setTextSize(10.5f);
+        pBold.setColor(Color.rgb(18, 59, 104));
+
+        Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pLine.setColor(Color.rgb(200, 200, 200));
+        pLine.setStrokeWidth(1);
+
+        // Document Title & Subtitle
+        c.drawText("ఇందూ జ్ఞానవేదిక ప్రచురణలు", W / 2f, 26, pTitle);
+
+        Paint pSubTitle = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pSubTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pSubTitle.setTextSize(10f);
+        pSubTitle.setTextAlign(Paint.Align.CENTER);
+        pSubTitle.setColor(green);
+        c.drawText("“త్రైత సిద్ధాంత ఆధ్యాత్మిక గ్రంథములు మానవ జీవితమునకు గొప్ప వెలుగు”", W / 2f, 41, pSubTitle);
+
+        c.drawLine(20, 48, W - 20, 48, pLine);
+
+        // Your Info Section (Compact 2 Lines)
+        c.drawText("వివరములు:", 25, 62, pBold);
+        c.drawText("పేరు: " + name + "    కమిటీ: " + committee, 25, 76, pText);
+        c.drawText("ఫోన్: " + phone + "    తేదీ: " + dateStr + "    చిరునామా: " + address, 25, 90, pText);
+
+        c.drawLine(20, 98, W - 20, 98, pLine);
+
+        int y = 108;
+        int grandTotal = 0;
+        int grandCount = 0;
+        int serialNo = 1;
+        int activeLanguagesCount = countActiveLanguages();
+
+        for (int i = 0; i < langKeys.length; i++) {
+            ArrayList<Book> bList = langMap.get(langKeys[i]);
+            if (bList == null) continue;
+
+            int langSubTotal = 0;
+            int langSubCount = 0;
+            boolean sectionHeaderDrawn = false;
+            int pdfLangColor = langColors[i];
+            String pdfLangHeader = pdfLangTitles[i];
+
+            for (Book b : bList) {
+                if (b.qty > 0) {
+                    if (y > 810) {
+                        doc.finishPage(p);
+                        pi = new PdfDocument.PageInfo.Builder(W, H, doc.getPages().size() + 1).create();
+                        p = doc.startPage(pi);
+                        c = p.getCanvas();
+                        y = 30;
+                    }
+
+                    if (!sectionHeaderDrawn) {
+                        Paint pLangBg = new Paint();
+                        pLangBg.setColor(Color.rgb(18, 59, 104));
+                        c.drawRect(20, y, W - 20, y + 18, pLangBg);
+
+                        Paint pLangTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        pLangTxt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                        pLangTxt.setTextSize(10.5f);
+                        pLangTxt.setTextAlign(Paint.Align.CENTER);
+                        pLangTxt.setColor(Color.rgb(255, 215, 0));
+
+                        c.drawText(pdfLangHeader, W / 2f, y + 13, pLangTxt);
+                        y += 22;
+
+                        Paint pHeaderBg = new Paint();
+                        pHeaderBg.setColor(Color.rgb(94, 53, 177));
+                        c.drawRect(20, y, W - 20, y + 18, pHeaderBg);
+
+                        Paint pHeaderTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        pHeaderTxt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                        pHeaderTxt.setTextSize(9.5f);
+                        pHeaderTxt.setColor(Color.WHITE);
+
+                        c.drawText("క్ర.సం", 25, y + 13, pHeaderTxt);
+                        c.drawText("గ్రంథం పేరు", 70, y + 13, pHeaderTxt);
+                        c.drawText("ధర", 380, y + 13, pHeaderTxt);
+                        c.drawText("సంఖ్య", 440, y + 13, pHeaderTxt);
+                        c.drawText("మొత్తం", 500, y + 13, pHeaderTxt);
+
+                        y += 32;
+                        sectionHeaderDrawn = true;
+                    }
+
+                    int rowTotal = b.qty * b.price;
+                    langSubTotal += rowTotal;
+                    langSubCount += b.qty;
+                    grandTotal += rowTotal;
+                    grandCount += b.qty;
+
+                    Paint pBookRow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    pBookRow.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                    pBookRow.setTextSize(10f);
+                    pBookRow.setColor(pdfLangColor);
+
+                    c.drawText(String.valueOf(serialNo++), 25, y, pBookRow);
+
+                    String bookName = b.name;
+                    if (bookName.length() > 38) bookName = bookName.substring(0, 36) + "..";
+                    c.drawText(bookName, 70, y, pBookRow);
+
+                    c.drawText("₹" + b.price, 380, y, pBookRow);
+                    c.drawText(String.valueOf(b.qty), 440, y, pBookRow);
+                    c.drawText("₹" + rowTotal, 500, y, pBookRow);
+
+                    y += 16;
+                }
+            }
+
+            if (sectionHeaderDrawn && activeLanguagesCount > 1) {
+                c.drawLine(20, y - 3, W - 20, y - 3, pLine);
+
+                Paint pSubTotal = new Paint(Paint.ANTI_ALIAS_FLAG);
+                pSubTotal.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                pSubTotal.setTextSize(10f);
+                pSubTotal.setColor(Color.rgb(21, 148, 71));
+
+                c.drawText(pdfLangHeader + " మొత్తం: " + langSubCount + " గ్రంథములు", 25, y + 12, pSubTotal);
+                c.drawText("₹" + String.format(Locale.US, "%,d", langSubTotal) + ".00", 500, y + 12, pSubTotal);
+
+                y += 24;
+            }
+        }
+
+        c.drawLine(20, y - 3, W - 20, y - 3, pLine);
+        y += 16;
+
+        pBold.setTextSize(11.5f);
+        pBold.setColor(Color.rgb(94, 53, 177));
+        c.drawText("మొత్తం అన్ని గ్రంథములు: " + grandCount, 25, y, pBold);
+        c.drawText("మొత్తం వెల: ₹" + String.format(Locale.US, "%,d", grandTotal) + ".00", 350, y, pBold);
+
+        doc.finishPage(p);
+    }
+
+    static StaticLayout makeStaticLayout(CharSequence text, TextPaint paint, int width, Layout.Alignment align) {
+        return StaticLayout.Builder.obtain(text, 0, text.length(), paint, Math.max(1, width))
+                .setAlignment(align)
+                .setIncludePad(true)
+                .build();
+    }
+
+    static void drawStaticLayout(Canvas c, StaticLayout layout, float x, float y) {
+        if (c == null) return;
+        c.save();
+        c.translate(x, y);
+        layout.draw(c);
+        c.restore();
+    }
+
+    /**
+     * Lays out the mobile-width (400 pt) order receipt and computes its exact content height.
+     * Pass a null canvas to measure total page height before calling PdfDocument.startPage.
+     */
+    int layoutMobileReceiptPdf(Canvas c, int W, String name, String committee, String phone, String address, String dateStr) {
+        int navy = Color.rgb(18, 59, 104);
+        int M = 12;
+        int innerM = 16;
+        int contentW = W - 2 * M;
+        int innerW = W - 2 * innerM;
+
+        int colNoX = innerM;
+        int colNameX = 48;
+        int colNameW = 182;
+        int colPriceRightX = 276;
+        int colQtyRightX = 320;
+        int colTotalRightX = W - innerM;
+
+        if (c != null) c.drawColor(Color.WHITE);
+
+        TextPaint tpTitle = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tpTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tpTitle.setTextSize(16f);
+        tpTitle.setColor(navy);
+
+        TextPaint tpSub = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tpSub.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tpSub.setTextSize(9.5f);
+        tpSub.setColor(green);
+
+        TextPaint tpInfo = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tpInfo.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        tpInfo.setTextSize(9.5f);
+        tpInfo.setColor(Color.rgb(30, 30, 30));
+
+        Paint pBold = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pBold.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pBold.setTextSize(10f);
+        pBold.setColor(navy);
+
+        Paint pDate = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pDate.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        pDate.setTextSize(8.5f);
+        pDate.setTextAlign(Paint.Align.RIGHT);
+        pDate.setColor(Color.rgb(75, 85, 99));
+
+        Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pLine.setColor(Color.rgb(200, 200, 200));
+        pLine.setStrokeWidth(1f);
+
+        Paint pRowSep = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pRowSep.setColor(Color.rgb(235, 238, 245));
+        pRowSep.setStrokeWidth(0.6f);
+
+        int y = 14;
+
+        // Document Title & Subtitle (wrapped safely within mobile width)
+        StaticLayout titleLayout = makeStaticLayout("ఇందూ జ్ఞానవేదిక ప్రచురణలు", tpTitle, contentW, Layout.Alignment.ALIGN_CENTER);
+        drawStaticLayout(c, titleLayout, M, y);
+        y += titleLayout.getHeight() + 2;
+
+        StaticLayout subLayout = makeStaticLayout("“త్రైత సిద్ధాంత ఆధ్యాత్మిక గ్రంథములు మానవ జీవితమునకు గొప్ప వెలుగు”", tpSub, contentW, Layout.Alignment.ALIGN_CENTER);
+        drawStaticLayout(c, subLayout, M, y);
+        y += subLayout.getHeight() + 6;
+
+        if (c != null) c.drawLine(M, y, W - M, y, pLine);
+        y += 8;
+
+        // Customer Info Section (wrapped cleanly so long values never clip horizontally)
+        if (c != null) {
+            c.drawText("వివరములు:", innerM, y + 10, pBold);
+            c.drawText("తేదీ: " + dateStr, colTotalRightX, y + 10, pDate);
+        }
+        y += 15;
+
+        StaticLayout infoRow1 = makeStaticLayout("పేరు: " + name + "   |   కమిటీ: " + committee, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
+        drawStaticLayout(c, infoRow1, innerM, y);
+        y += infoRow1.getHeight() + 2;
+
+        StaticLayout infoRow2 = makeStaticLayout("ఫోన్: " + phone + "   |   చిరునామా: " + address, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
+        drawStaticLayout(c, infoRow2, innerM, y);
+        y += infoRow2.getHeight() + 7;
+
+        if (c != null) c.drawLine(M, y, W - M, y, pLine);
+        y += 8;
+
+        int grandTotal = 0;
+        int grandCount = 0;
+        int serialNo = 1;
+
+        int activeLanguagesCount = countActiveLanguages();
+
+        Paint pLangBg = new Paint();
+        pLangBg.setColor(navy);
+
+        Paint pLangTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pLangTxt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pLangTxt.setTextSize(10f);
+        pLangTxt.setTextAlign(Paint.Align.CENTER);
+        pLangTxt.setColor(Color.rgb(255, 215, 0));
+
+        Paint pHeaderBg = new Paint();
+        pHeaderBg.setColor(purple);
+
+        Paint pHeaderLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pHeaderLeft.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pHeaderLeft.setTextSize(9f);
+        pHeaderLeft.setColor(Color.WHITE);
+
+        Paint pHeaderRight = new Paint(pHeaderLeft);
+        pHeaderRight.setTextAlign(Paint.Align.RIGHT);
+
+        for (int i = 0; i < langKeys.length; i++) {
+            ArrayList<Book> bList = langMap.get(langKeys[i]);
+            if (bList == null) continue;
+
+            int langSubTotal = 0;
+            int langSubCount = 0;
+            boolean sectionHeaderDrawn = false;
+            int pdfLangColor = langColors[i];
+            String pdfLangHeader = pdfLangTitles[i];
+
+            TextPaint tpRowName = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            tpRowName.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            tpRowName.setTextSize(9.5f);
+            tpRowName.setColor(pdfLangColor);
+
+            Paint pRowRight = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pRowRight.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            pRowRight.setTextSize(9.5f);
+            pRowRight.setTextAlign(Paint.Align.RIGHT);
+            pRowRight.setColor(pdfLangColor);
+
+            for (Book b : bList) {
+                if (b.qty <= 0) continue;
+
+                if (!sectionHeaderDrawn) {
+                    if (c != null) {
+                        c.drawRect(M, y, W - M, y + 18, pLangBg);
+                        c.drawText(pdfLangHeader, W / 2f, y + 13, pLangTxt);
+                    }
+                    y += 20;
+
+                    if (c != null) {
+                        c.drawRect(M, y, W - M, y + 18, pHeaderBg);
+                        c.drawText("క్ర.సం", colNoX, y + 13, pHeaderLeft);
+                        c.drawText("గ్రంథం పేరు", colNameX, y + 13, pHeaderLeft);
+                        c.drawText("ధర", colPriceRightX, y + 13, pHeaderRight);
+                        c.drawText("సంఖ్య", colQtyRightX, y + 13, pHeaderRight);
+                        c.drawText("మొత్తం", colTotalRightX, y + 13, pHeaderRight);
+                    }
+                    y += 23;
+                    sectionHeaderDrawn = true;
+                } else {
+                    if (c != null) c.drawLine(M, y - 2, W - M, y - 2, pRowSep);
+                    y += 2;
+                }
+
+                int rowTotal = b.qty * b.price;
+                langSubTotal += rowTotal;
+                langSubCount += b.qty;
+                grandTotal += rowTotal;
+                grandCount += b.qty;
+
+                StaticLayout nameLayout = makeStaticLayout(b.name, tpRowName, colNameW, Layout.Alignment.ALIGN_NORMAL);
+                if (c != null) {
+                    float baseY = y + nameLayout.getLineBaseline(0);
+                    c.drawText(String.valueOf(serialNo), colNoX, baseY, tpRowName);
+                    drawStaticLayout(c, nameLayout, colNameX, y);
+                    c.drawText("₹" + b.price, colPriceRightX, baseY, pRowRight);
+                    c.drawText(String.valueOf(b.qty), colQtyRightX, baseY, pRowRight);
+                    c.drawText("₹" + rowTotal, colTotalRightX, baseY, pRowRight);
+                }
+                serialNo++;
+
+                y += nameLayout.getHeight() + 5;
+            }
+
+            if (sectionHeaderDrawn && activeLanguagesCount > 1) {
+                if (c != null) c.drawLine(M, y, W - M, y, pLine);
+                y += 13;
+
+                if (c != null) {
+                    Paint pSubLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    pSubLeft.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                    pSubLeft.setTextSize(9.5f);
+                    pSubLeft.setColor(green);
+
+                    Paint pSubRight = new Paint(pSubLeft);
+                    pSubRight.setTextAlign(Paint.Align.RIGHT);
+
+                    c.drawText(pdfLangHeader + " మొత్తం: " + langSubCount + " గ్రంథములు", colNoX, y, pSubLeft);
+                    c.drawText("₹" + String.format(Locale.US, "%,d", langSubTotal) + ".00", colTotalRightX, y, pSubRight);
+                }
+                y += 12;
+            }
+        }
+
+        // Grand Total Box at bottom
+        y += 2;
+        if (c != null) c.drawLine(M, y, W - M, y, pLine);
+        y += 6;
+
+        Paint pGrandLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pGrandLeft.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        pGrandLeft.setTextSize(10.5f);
+        pGrandLeft.setColor(purple);
+
+        Paint pGrandRight = new Paint(pGrandLeft);
+        pGrandRight.setTextAlign(Paint.Align.RIGHT);
+
+        String grandCountStr = "మొత్తం అన్ని గ్రంథములు: " + grandCount;
+        String grandTotalStr = "మొత్తం వెల: ₹" + String.format(Locale.US, "%,d", grandTotal) + ".00";
+        boolean singleGrandRow = pGrandLeft.measureText(grandCountStr) + pGrandRight.measureText(grandTotalStr) + 12 <= innerW;
+        int boxH = singleGrandRow ? 24 : 40;
+
+        if (c != null) {
+            Paint pTotalBg = new Paint();
+            pTotalBg.setColor(Color.rgb(243, 238, 255));
+            c.drawRect(M, y, W - M, y + boxH, pTotalBg);
+            if (singleGrandRow) {
+                c.drawText(grandCountStr, colNoX, y + 16, pGrandLeft);
+                c.drawText(grandTotalStr, colTotalRightX, y + 16, pGrandRight);
+            } else {
+                c.drawText(grandCountStr, colNoX, y + 15, pGrandLeft);
+                c.drawText(grandTotalStr, colTotalRightX, y + 32, pGrandRight);
+            }
+        }
+
+        y += boxH + 14;
+        return y;
     }
 
     int dp(int n) {
