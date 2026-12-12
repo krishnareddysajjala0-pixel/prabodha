@@ -14,6 +14,7 @@ import androidx.core.content.FileProvider;
 import java.io.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import org.json.*;
 
 @SuppressWarnings({"SetTextI18n", "HardcodedText", "deprecation", "ResultOfMethodCallIgnored"})
 public class MainActivity extends Activity {
@@ -704,14 +705,44 @@ public class MainActivity extends Activity {
         divider.setBackgroundColor(Color.rgb(220, 224, 230));
         layout.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // Section 2: Your Info Title (100% Telugu)
+        // Section 2: Your Info Title + Save & Select Buttons on the same row
+        LinearLayout infoHeaderRow = new LinearLayout(this);
+        infoHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        infoHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        infoHeaderRow.setPadding(0, dp(12), 0, dp(8));
+
         TextView title = new TextView(this);
         title.setText("మీ వివరములు");
         title.setTextSize(17);
         title.setTypeface(null, Typeface.BOLD);
         title.setTextColor(Color.rgb(18, 59, 104));
-        title.setPadding(0, dp(12), 0, dp(8));
-        layout.addView(title);
+        infoHeaderRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView saveBtn = new TextView(this);
+        saveBtn.setText("Save");
+        saveBtn.setTextSize(12);
+        saveBtn.setTypeface(null, Typeface.BOLD);
+        saveBtn.setTextColor(Color.WHITE);
+        saveBtn.setGravity(Gravity.CENTER);
+        saveBtn.setBackground(bg(green, dp(14)));
+        saveBtn.setPadding(dp(12), dp(5), dp(12), dp(5));
+        saveBtn.setClickable(true);
+        LinearLayout.LayoutParams lpSave = new LinearLayout.LayoutParams(-2, -2);
+        lpSave.setMargins(dp(6), 0, dp(6), 0);
+        infoHeaderRow.addView(saveBtn, lpSave);
+
+        TextView selectBtn = new TextView(this);
+        selectBtn.setText("Select");
+        selectBtn.setTextSize(12);
+        selectBtn.setTypeface(null, Typeface.BOLD);
+        selectBtn.setTextColor(Color.WHITE);
+        selectBtn.setGravity(Gravity.CENTER);
+        selectBtn.setBackground(bg(purple, dp(14)));
+        selectBtn.setPadding(dp(12), dp(5), dp(12), dp(5));
+        selectBtn.setClickable(true);
+        infoHeaderRow.addView(selectBtn, new LinearLayout.LayoutParams(-2, -2));
+
+        layout.addView(infoHeaderRow);
 
         TextView lblName = new TextView(this);
         lblName.setText("పేరు *");
@@ -770,6 +801,39 @@ public class MainActivity extends Activity {
         inputAddress.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.addView(inputAddress);
 
+        TextView lblShippingAddress = new TextView(this);
+        lblShippingAddress.setText("షిప్పింగ్ చిరునామా (వేరే చిరునామా అయితే - ఐచ్ఛికం)");
+        lblShippingAddress.setTextSize(13);
+        lblShippingAddress.setTextColor(Color.rgb(80, 80, 80));
+        lblShippingAddress.setPadding(0, dp(8), 0, dp(2));
+        layout.addView(lblShippingAddress);
+
+        EditText inputShippingAddress = new EditText(this);
+        inputShippingAddress.setHint("వేరే చిరునామాకు పంపాలంటే ఇక్కడ నమోదు చేయండి");
+        inputShippingAddress.setLines(2);
+        inputShippingAddress.setBackground(bg(Color.rgb(240, 243, 248), dp(6)));
+        inputShippingAddress.setPadding(dp(12), dp(9), dp(12), dp(9));
+        layout.addView(inputShippingAddress);
+
+        saveBtn.setOnClickListener(v -> {
+            String name = inputName.getText().toString().trim();
+            String committee = inputCommittee.getText().toString().trim();
+            String phone = inputPhone.getText().toString().trim();
+            String address = inputAddress.getText().toString().trim();
+            String shippingAddress = inputShippingAddress.getText().toString().trim();
+            if (name.isEmpty()) {
+                Toast.makeText(this, "సేవ్ చేయడానికి కనీసం పేరు నమోదు చేయండి", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            saveCustomerProfile(name, committee, phone, address, shippingAddress);
+            Toast.makeText(this, "వివరాలు ఫోన్‌లో సేవ్ చేయబడ్డాయి (" + name + ")", Toast.LENGTH_SHORT).show();
+        });
+
+        selectBtn.setOnClickListener(v -> showSavedCustomerPopup(
+                scrollView, infoHeaderRow,
+                inputName, inputCommittee, inputPhone, inputAddress, inputShippingAddress
+        ));
+
         builder.setView(scrollView);
         builder.setPositiveButton("PDF తయారు చేయండి", null);
         builder.setNegativeButton("రద్దు చేయండి", (dialog, which) -> dialog.dismiss());
@@ -782,6 +846,7 @@ public class MainActivity extends Activity {
             String committee = inputCommittee.getText().toString().trim();
             String phone = inputPhone.getText().toString().trim();
             String address = inputAddress.getText().toString().trim();
+            String shippingAddress = inputShippingAddress.getText().toString().trim();
 
             int currentTotalQty = 0;
             for (ArrayList<Book> bList : langMap.values()) {
@@ -794,8 +859,148 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "దయచేసి అన్ని వివరాలను (పేరు, కమిటీ, ఫోన్ నంబరు, చిరునామా) నమోదు చేయండి", Toast.LENGTH_SHORT).show();
             } else {
                 dialog.dismiss();
-                makePdf(name, committee, phone, address);
+                makePdf(name, committee, phone, address, shippingAddress);
             }
+        });
+    }
+
+    ArrayList<JSONObject> loadSavedCustomerProfiles() {
+        ArrayList<JSONObject> listProfiles = new ArrayList<>();
+        SharedPreferences prefs = getSharedPreferences("igv_customer_profiles", MODE_PRIVATE);
+        String raw = prefs.getString("profiles", "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj != null && !obj.optString("name").trim().isEmpty()) {
+                    listProfiles.add(obj);
+                }
+            }
+        } catch (JSONException ignored) {}
+        return listProfiles;
+    }
+
+    void writeSavedCustomerProfiles(List<JSONObject> listProfiles) {
+        JSONArray arr = new JSONArray();
+        for (JSONObject obj : listProfiles) {
+            arr.put(obj);
+        }
+        getSharedPreferences("igv_customer_profiles", MODE_PRIVATE)
+                .edit()
+                .putString("profiles", arr.toString())
+                .apply();
+    }
+
+    void saveCustomerProfile(String name, String committee, String phone, String address, String shippingAddress) {
+        ArrayList<JSONObject> profiles = loadSavedCustomerProfiles();
+        profiles.removeIf(obj -> name.equalsIgnoreCase(obj.optString("name").trim())
+                && committee.equalsIgnoreCase(obj.optString("committee").trim()));
+        try {
+            JSONObject item = new JSONObject();
+            item.put("name", name);
+            item.put("committee", committee);
+            item.put("phone", phone);
+            item.put("address", address);
+            item.put("shippingAddress", shippingAddress);
+            profiles.add(0, item);
+            writeSavedCustomerProfiles(profiles);
+        } catch (JSONException ignored) {}
+    }
+
+    void showSavedCustomerPopup(ScrollView scrollView, View headerAnchor,
+                                EditText inputName, EditText inputCommittee, EditText inputPhone,
+                                EditText inputAddress, EditText inputShippingAddress) {
+        ArrayList<JSONObject> profiles = loadSavedCustomerProfiles();
+        if (profiles.isEmpty()) {
+            Toast.makeText(this, "ఫోన్‌లో సేవ్ చేసిన వివరాలు ఏవీ లేవు", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        scrollView.smoothScrollTo(0, Math.max(0, headerAnchor.getTop() - dp(6)));
+        inputName.post(() -> {
+            ListPopupWindow popup = new ListPopupWindow(this);
+            popup.setAnchorView(inputName);
+            int width = inputName.getWidth();
+            if (width > 0) popup.setWidth(width);
+            popup.setModal(true);
+            popup.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NOT_NEEDED);
+
+            BaseAdapter adapter = new BaseAdapter() {
+                public int getCount() { return profiles.size(); }
+                public Object getItem(int position) { return profiles.get(position); }
+                public long getItemId(int position) { return position; }
+
+                public View getView(int position, View convertView, ViewGroup parent) {
+                    LinearLayout row = new LinearLayout(MainActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(12), dp(9), dp(8), dp(9));
+                    row.setBackgroundColor(position % 2 == 0 ? Color.WHITE : Color.rgb(245, 247, 253));
+
+                    JSONObject obj = profiles.get(position);
+                    String pName = obj.optString("name");
+                    String pCommittee = obj.optString("committee");
+                    String pPhone = obj.optString("phone");
+
+                    LinearLayout col = new LinearLayout(MainActivity.this);
+                    col.setOrientation(LinearLayout.VERTICAL);
+
+                    TextView tvName = new TextView(MainActivity.this);
+                    tvName.setText(pName);
+                    tvName.setTextSize(14);
+                    tvName.setTypeface(null, Typeface.BOLD);
+                    tvName.setTextColor(Color.rgb(18, 59, 104));
+                    col.addView(tvName);
+
+                    StringBuilder subText = new StringBuilder();
+                    if (!pCommittee.isEmpty()) subText.append(pCommittee);
+                    if (!pPhone.isEmpty()) {
+                        if (subText.length() > 0) subText.append(" • ");
+                        subText.append(pPhone);
+                    }
+                    if (subText.length() > 0) {
+                        TextView tvSub = new TextView(MainActivity.this);
+                        tvSub.setText(subText.toString());
+                        tvSub.setTextSize(11.5f);
+                        tvSub.setTextColor(Color.rgb(95, 103, 115));
+                        col.addView(tvSub);
+                    }
+                    row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                    TextView delBtn = new TextView(MainActivity.this);
+                    delBtn.setText("🗑");
+                    delBtn.setTextSize(14);
+                    delBtn.setGravity(Gravity.CENTER);
+                    delBtn.setPadding(dp(8), dp(4), dp(6), dp(4));
+                    delBtn.setClickable(true);
+                    delBtn.setOnClickListener(dv -> {
+                        profiles.remove(position);
+                        writeSavedCustomerProfiles(profiles);
+                        if (profiles.isEmpty()) {
+                            popup.dismiss();
+                            Toast.makeText(MainActivity.this, "అన్ని సేవ్ చేసిన వివరాలు తొలగించబడ్డాయి", Toast.LENGTH_SHORT).show();
+                        } else {
+                            notifyDataSetChanged();
+                        }
+                    });
+                    row.addView(delBtn);
+
+                    row.setOnClickListener(rv -> {
+                        inputName.setText(obj.optString("name"));
+                        inputName.setSelection(inputName.getText().length());
+                        inputCommittee.setText(obj.optString("committee"));
+                        inputPhone.setText(obj.optString("phone"));
+                        inputAddress.setText(obj.optString("address"));
+                        inputShippingAddress.setText(obj.optString("shippingAddress"));
+                        popup.dismiss();
+                    });
+
+                    return row;
+                }
+            };
+
+            popup.setAdapter(adapter);
+            popup.show();
         });
     }
 
@@ -939,7 +1144,7 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
-    void makePdf(String name, String committee, String phone, String address) {
+    void makePdf(String name, String committee, String phone, String address, String shippingAddress) {
         ProgressDialog pd = new ProgressDialog(this);
         pd.setMessage("PDF తయారు చేయబడుతోంది...");
         pd.setCancelable(false);
@@ -956,10 +1161,10 @@ public class MainActivity extends Activity {
                 PdfDocument doc = new PdfDocument();
                 int W = 400; // Mobile-screen fitted receipt width (pt)
                 String dateStr = new SimpleDateFormat("dd/MM/yyyy, hh:mm a", Locale.US).format(new Date());
-                int H = Math.max(220, layoutMobileReceiptPdf(null, W, name, committee, phone, address, dateStr));
+                int H = Math.max(220, layoutMobileReceiptPdf(null, W, name, committee, phone, address, shippingAddress, dateStr));
                 PdfDocument.PageInfo pi = new PdfDocument.PageInfo.Builder(W, H, 1).create();
                 PdfDocument.Page p = doc.startPage(pi);
-                layoutMobileReceiptPdf(p.getCanvas(), W, name, committee, phone, address, dateStr);
+                layoutMobileReceiptPdf(p.getCanvas(), W, name, committee, phone, address, shippingAddress, dateStr);
                 doc.finishPage(p);
 
                 FileOutputStream out = new FileOutputStream(file);
@@ -1027,7 +1232,84 @@ public class MainActivity extends Activity {
      * Lays out the mobile-width (400 pt) order receipt and computes its exact content height.
      * Pass a null canvas to measure total page height before calling PdfDocument.startPage.
      */
-    int layoutMobileReceiptPdf(Canvas c, int W, String name, String committee, String phone, String address, String dateStr) {
+    int drawReceiptCustomerInfo(Canvas c, int W, int y, int innerM, int innerW,
+                                String name, String committee, String phone, String address,
+                                String shippingAddress, String dateStr,
+                                Paint pBold, Paint pDate, TextPaint tpInfo) {
+        int navy = Color.rgb(18, 59, 104);
+        String ship = shippingAddress == null ? "" : shippingAddress.trim();
+
+        if (ship.isEmpty()) {
+            if (c != null) {
+                c.drawText("వివరములు:", innerM, y + 10, pBold);
+                c.drawText("తేదీ: " + dateStr, W - innerM, y + 10, pDate);
+            }
+            y += 15;
+
+            StaticLayout infoRow1 = makeStaticLayout("పేరు: " + name + "   |   కమిటీ: " + committee, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
+            drawStaticLayout(c, infoRow1, innerM, y);
+            y += infoRow1.getHeight() + 2;
+
+            StaticLayout infoRow2 = makeStaticLayout("ఫోన్: " + phone + "   |   చిరునామా: " + address, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
+            drawStaticLayout(c, infoRow2, innerM, y);
+            y += infoRow2.getHeight() + 7;
+            return y;
+        }
+
+        // Split Customer Info into Left Half (Customer Details) & Right Half (Date/Time + Shipping Address)
+        int midX = W / 2;
+        int leftW = midX - innerM - 8;
+        int rightX = midX + 8;
+        int rightW = (W - innerM) - rightX;
+        int blockStartY = y;
+
+        if (c != null) {
+            c.drawText("వివరములు:", innerM, y + 10, pBold);
+        }
+        int leftY = y + 15;
+        String[] leftLines = {
+                "పేరు: " + name,
+                "కమిటీ: " + committee,
+                "ఫోన్: " + phone,
+                "చిరునామా: " + address
+        };
+        for (int idx = 0; idx < leftLines.length; idx++) {
+            StaticLayout rowLayout = makeStaticLayout(leftLines[idx], tpInfo, leftW, Layout.Alignment.ALIGN_NORMAL);
+            drawStaticLayout(c, rowLayout, innerM, leftY);
+            leftY += rowLayout.getHeight() + (idx < leftLines.length - 1 ? 2 : 0);
+        }
+
+        Paint pDateLeft = new Paint(pDate);
+        pDateLeft.setTextAlign(Paint.Align.LEFT);
+        if (c != null) {
+            c.drawText("తేదీ: " + dateStr, rightX, y + 10, pDateLeft);
+        }
+        int rightY = y + 16;
+
+        TextPaint tpShipLabel = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tpShipLabel.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tpShipLabel.setTextSize(9.5f);
+        tpShipLabel.setColor(navy);
+
+        StaticLayout shipLblLayout = makeStaticLayout("షిప్పింగ్ చిరునామా:", tpShipLabel, rightW, Layout.Alignment.ALIGN_NORMAL);
+        drawStaticLayout(c, shipLblLayout, rightX, rightY);
+        rightY += shipLblLayout.getHeight() + 2;
+
+        StaticLayout shipValLayout = makeStaticLayout(ship, tpInfo, rightW, Layout.Alignment.ALIGN_NORMAL);
+        drawStaticLayout(c, shipValLayout, rightX, rightY);
+        rightY += shipValLayout.getHeight();
+
+        int blockEndY = Math.max(leftY, rightY) + 7;
+        if (c != null) {
+            Paint pHalfDiv = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pHalfDiv.setColor(Color.rgb(215, 222, 232));
+            pHalfDiv.setStrokeWidth(0.8f);
+            c.drawLine(midX, blockStartY, midX, blockEndY - 3, pHalfDiv);
+        }
+        return blockEndY;
+    }
+
+    int layoutMobileReceiptPdf(Canvas c, int W, String name, String committee, String phone, String address, String shippingAddress, String dateStr) {
         int navy = Color.rgb(18, 59, 104);
         int M = 12;
         int innerM = 16;
@@ -1108,20 +1390,8 @@ public class MainActivity extends Activity {
         if (c != null) c.drawLine(M, y, W - M, y, pLine);
         y += 8;
 
-        // Customer Info Section (wrapped cleanly so long values never clip horizontally)
-        if (c != null) {
-            c.drawText("వివరములు:", innerM, y + 10, pBold);
-            c.drawText("తేదీ: " + dateStr, W - innerM, y + 10, pDate);
-        }
-        y += 15;
-
-        StaticLayout infoRow1 = makeStaticLayout("పేరు: " + name + "   |   కమిటీ: " + committee, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
-        drawStaticLayout(c, infoRow1, innerM, y);
-        y += infoRow1.getHeight() + 2;
-
-        StaticLayout infoRow2 = makeStaticLayout("ఫోన్: " + phone + "   |   చిరునామా: " + address, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
-        drawStaticLayout(c, infoRow2, innerM, y);
-        y += infoRow2.getHeight() + 7;
+        // Customer Info Section (supports optional right-half Shipping Address below Date & Time)
+        y = drawReceiptCustomerInfo(c, W, y, innerM, innerW, name, committee, phone, address, shippingAddress, dateStr, pBold, pDate, tpInfo);
 
         if (c != null) c.drawLine(M, y, W - M, y, pLine);
         y += 10;
