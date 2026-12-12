@@ -25,10 +25,45 @@ public class MainActivity extends Activity {
     }
 
     Map<String, ArrayList<Book>> langMap = new HashMap<>();
-    LinearLayout list;
-    TextView totalText;
+    LinearLayout list, colBar;
+    TextView totalText, h1, hSub1, hSub2, fontBtnGlyph, fontBtnSub;
+    Button langBtn, clearBtn, pdfBtn;
     EditText search;
     int purple = Color.rgb(94, 53, 177), green = Color.rgb(21, 148, 71);
+
+    static final String[] FONT_NAMES = {
+            "Default (ప్రస్తుత ఫాంట్)",
+            "1. Ramabhadra",
+            "2. Tiro Telugu",
+            "3. Noto Sans Telugu",
+            "4. Anek Telugu",
+            "5. Mandali",
+            "6. NTR",
+            "7. Mallanna"
+    };
+    static final String[] FONT_REG_PATHS = {
+            null,
+            "fonts/Ramabhadra-Regular.ttf",
+            "fonts/TiroTelugu-Regular.ttf",
+            "fonts/NotoSansTelugu-Regular.ttf",
+            "fonts/AnekTelugu-Regular.ttf",
+            "fonts/Mandali-Regular.ttf",
+            "fonts/NTR-Regular.ttf",
+            "fonts/Mallanna-Regular.ttf"
+    };
+    static final String[] FONT_BOLD_PATHS = {
+            null,
+            "fonts/Ramabhadra-Regular.ttf",
+            "fonts/TiroTelugu-Regular.ttf",
+            "fonts/NotoSansTelugu-Bold.ttf",
+            "fonts/AnekTelugu-Bold.ttf",
+            "fonts/Mandali-Regular.ttf",
+            "fonts/NTR-Regular.ttf",
+            "fonts/Mallanna-Regular.ttf"
+    };
+    int selectedFontIdx = 0;
+    Typeface[] cachedRegFonts = new Typeface[FONT_NAMES.length];
+    Typeface[] cachedBoldFonts = new Typeface[FONT_NAMES.length];
 
     int selectedLangIndex = 0;
     String selectedLanguage = "తెలుగు";
@@ -71,8 +106,84 @@ public class MainActivity extends Activity {
         decor.setSystemUiVisibility(flags);
 
         getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        loadSelectedFontPref();
         loadBooks();
         buildUi();
+    }
+
+    void loadSelectedFontPref() {
+        int saved = getSharedPreferences("igv_ui_prefs", MODE_PRIVATE).getInt("telugu_font_idx", 0);
+        selectedFontIdx = (saved >= 0 && saved < FONT_NAMES.length) ? saved : 0;
+    }
+
+    void saveSelectedFontPref(int idx) {
+        selectedFontIdx = (idx >= 0 && idx < FONT_NAMES.length) ? idx : 0;
+        getSharedPreferences("igv_ui_prefs", MODE_PRIVATE)
+                .edit()
+                .putInt("telugu_font_idx", selectedFontIdx)
+                .apply();
+    }
+
+    Typeface loadFontTypeface(int idx, boolean bold) {
+        if (idx <= 0 || idx >= FONT_NAMES.length) {
+            return bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+        }
+        Typeface cached = bold ? cachedBoldFonts[idx] : cachedRegFonts[idx];
+        if (cached != null) return cached;
+        try {
+            String path = bold ? FONT_BOLD_PATHS[idx] : FONT_REG_PATHS[idx];
+            Typeface base = Typeface.createFromAsset(getAssets(), path);
+            Typeface out = base;
+            if (bold && FONT_REG_PATHS[idx].equals(FONT_BOLD_PATHS[idx])) {
+                out = Typeface.create(base, Typeface.BOLD);
+            }
+            if (bold) cachedBoldFonts[idx] = out;
+            else cachedRegFonts[idx] = out;
+            return out;
+        } catch (Exception e) {
+            return bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+        }
+    }
+
+    void applyUiFont(TextView v, boolean bold) {
+        if (v == null) return;
+        if (selectedFontIdx <= 0) {
+            v.setTypeface(null, bold ? Typeface.BOLD : Typeface.NORMAL);
+        } else {
+            v.setTypeface(loadFontTypeface(selectedFontIdx, bold), bold ? Typeface.BOLD : Typeface.NORMAL);
+        }
+    }
+
+    void applyPdfFont(Paint p, boolean bold) {
+        if (p == null) return;
+        if (selectedFontIdx <= 0) {
+            p.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+            p.setFakeBoldText(false);
+        } else {
+            p.setTypeface(loadFontTypeface(selectedFontIdx, bold));
+            p.setFakeBoldText(bold && FONT_REG_PATHS[selectedFontIdx].equals(FONT_BOLD_PATHS[selectedFontIdx]));
+        }
+    }
+
+    void applyMainScreenFonts() {
+        applyUiFont(h1, true);
+        applyUiFont(hSub1, true);
+        applyUiFont(hSub2, true);
+        applyUiFont(fontBtnGlyph, true);
+        applyUiFont(fontBtnSub, true);
+        applyUiFont(search, false);
+        applyUiFont(langBtn, true);
+        if (colBar != null) {
+            for (int cIdx = 0; cIdx < colBar.getChildCount(); cIdx++) {
+                View child = colBar.getChildAt(cIdx);
+                if (child instanceof TextView) {
+                    applyUiFont((TextView) child, true);
+                }
+            }
+        }
+        applyUiFont(clearBtn, true);
+        applyUiFont(pdfBtn, true);
+        applyUiFont(totalText, true);
     }
 
     int getLanguageColor() {
@@ -261,6 +372,7 @@ public class MainActivity extends Activity {
         t.setTextColor(c);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(8, 6, 8, 6);
+        applyUiFont(t, false);
         return t;
     }
 
@@ -292,10 +404,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lpLeft = new LinearLayout.LayoutParams(dp(28), dp(28));
         lpLeft.setMargins(0, 0, dp(8), 0);
 
-        TextView h1 = new TextView(this);
+        h1 = new TextView(this);
         h1.setText("ఇందూ జ్ఞానవేదిక ప్రచురణలు");
         h1.setTextSize(19);
-        h1.setTypeface(null, Typeface.BOLD);
         h1.setTextColor(Color.rgb(255, 215, 0));
         h1.setGravity(Gravity.CENTER);
 
@@ -309,19 +420,17 @@ public class MainActivity extends Activity {
         headerRow.addView(iconRight, lpRight);
         headerBox.addView(headerRow);
 
-        TextView hSub1 = new TextView(this);
+        hSub1 = new TextView(this);
         hSub1.setText("యోగీశ్వరుల వారి సంచలనాత్మక, త్రిమత ఆధ్యాత్మిక రచనలు");
         hSub1.setTextSize(12.5f);
-        hSub1.setTypeface(null, Typeface.BOLD);
         hSub1.setTextColor(Color.WHITE); // Solid White Color
         hSub1.setGravity(Gravity.CENTER);
         hSub1.setPadding(0, dp(2), 0, dp(1));
         headerBox.addView(hSub1);
 
-        TextView hSub2 = new TextView(this);
+        hSub2 = new TextView(this);
         hSub2.setText("\"త్రైత సిద్ధాంత ఆధ్యాత్మిక గ్రంథములు మానవ జీవితమునకు గొప్ప వెలుగు\"");
         hSub2.setTextSize(11);
-        hSub2.setTypeface(null, Typeface.BOLD);
         hSub2.setTextColor(Color.rgb(255, 235, 59)); // Bright Yellow Color
         hSub2.setGravity(Gravity.CENTER);
         hSub2.setPadding(0, dp(1), 0, dp(1));
@@ -333,6 +442,35 @@ public class MainActivity extends Activity {
         searchRow.setPadding(dp(10), dp(8), dp(10), dp(6));
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        // Compact Font Switcher Button before search bar
+        LinearLayout fontBtn = new LinearLayout(this);
+        fontBtn.setOrientation(LinearLayout.VERTICAL);
+        fontBtn.setGravity(Gravity.CENTER);
+        GradientDrawable fontBtnBg = bg(Color.WHITE, dp(14));
+        fontBtnBg.setStroke(dp(1), purple);
+        fontBtn.setBackground(fontBtnBg);
+        fontBtn.setClickable(true);
+
+        fontBtnGlyph = new TextView(this);
+        fontBtnGlyph.setText("అ");
+        fontBtnGlyph.setTextSize(15.5f);
+        fontBtnGlyph.setTextColor(Color.rgb(18, 59, 104));
+        fontBtnGlyph.setIncludeFontPadding(false);
+        fontBtnGlyph.setGravity(Gravity.CENTER);
+        fontBtn.addView(fontBtnGlyph);
+
+        fontBtnSub = new TextView(this);
+        fontBtnSub.setText("ఫాంట్");
+        fontBtnSub.setTextSize(8f);
+        fontBtnSub.setTextColor(purple);
+        fontBtnSub.setIncludeFontPadding(false);
+        fontBtnSub.setGravity(Gravity.CENTER);
+        fontBtn.addView(fontBtnSub);
+
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(dp(44), dp(42));
+        fp.setMargins(0, 0, dp(6), 0);
+        searchRow.addView(fontBtn, fp);
+
         search = new EditText(this);
         search.setHint("గ్రంథం పేరు వెతకండి...");
         search.setTextSize(15);
@@ -342,30 +480,28 @@ public class MainActivity extends Activity {
         searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
         // 5 Languages Selector Button
-        Button langBtn = new Button(this);
+        langBtn = new Button(this);
         langBtn.setText(String.format("భాష: %s ▼", selectedLanguage));
         langBtn.setTextColor(Color.WHITE);
-        langBtn.setTextSize(12.5f);
-        langBtn.setTypeface(null, Typeface.BOLD);
+        langBtn.setTextSize(12);
         langBtn.setBackground(bg(green, 40));
-        langBtn.setPadding(dp(8), 0, dp(8), 0);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(125), dp(44));
+        langBtn.setPadding(dp(6), 0, dp(6), 0);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(116), dp(44));
         ap.setMargins(dp(6), 0, 0, 0);
         searchRow.addView(langBtn, ap);
         root.addView(searchRow);
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        bar.setBackgroundColor(purple);
+        colBar = new LinearLayout(this);
+        colBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        colBar.setBackgroundColor(purple);
         String[] h = {"క్ర.సం", "గ్రంథం పేరు", "ధర (₹)", "సంఖ్య", "మొత్తం (₹)"};
         float[] w = {0.10f, 0.38f, 0.14f, 0.22f, 0.16f};
         for (int i = 0; i < h.length; i++) {
             TextView x = tv(h[i], Color.WHITE);
-            x.setTypeface(null, Typeface.BOLD);
             x.setGravity(Gravity.CENTER);
-            bar.addView(x, new LinearLayout.LayoutParams(0, dp(44), w[i]));
+            colBar.addView(x, new LinearLayout.LayoutParams(0, dp(44), w[i]));
         }
-        root.addView(bar);
+        root.addView(colBar);
 
         ScrollView sv = new ScrollView(this);
         sv.setClipChildren(false);
@@ -386,32 +522,29 @@ public class MainActivity extends Activity {
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setBackgroundColor(Color.rgb(244, 247, 253));
 
-        Button clearBtn = new Button(this);
+        clearBtn = new Button(this);
         clearBtn.setText("క్లియర్");
         clearBtn.setTextColor(Color.WHITE);
         clearBtn.setTextSize(12);
-        clearBtn.setTypeface(null, Typeface.BOLD);
         clearBtn.setBackground(bg(Color.rgb(220, 38, 38), dp(19)));
         clearBtn.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(68), dp(38));
         cp.setMargins(0, 0, dp(6), 0);
         bottom.addView(clearBtn, cp);
 
-        Button pdf = new Button(this);
-        pdf.setText("PDF తయారు చేయండి");
-        pdf.setTextColor(Color.WHITE);
-        pdf.setTextSize(12);
-        pdf.setTypeface(null, Typeface.BOLD);
-        pdf.setBackground(bg(green, dp(19)));
-        pdf.setPadding(0, 0, 0, 0);
+        pdfBtn = new Button(this);
+        pdfBtn.setText("PDF తయారు చేయండి");
+        pdfBtn.setTextColor(Color.WHITE);
+        pdfBtn.setTextSize(12);
+        pdfBtn.setBackground(bg(green, dp(19)));
+        pdfBtn.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(138), dp(38));
-        bottom.addView(pdf, pp);
+        bottom.addView(pdfBtn, pp);
 
         totalText = new TextView(this);
         totalText.setText("మొత్తం వెల: ₹0.00");
         totalText.setTextSize(13.5f);
         totalText.setTextColor(purple);
-        totalText.setTypeface(null, Typeface.BOLD);
         totalText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(38), 1f);
         tp.setMargins(dp(6), 0, 0, 0);
@@ -451,10 +584,115 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) {}
         });
 
+        fontBtn.setOnClickListener(v -> showFontSelector());
+
         langBtn.setOnClickListener(v -> showLanguageSelector(langBtn));
 
-        pdf.setOnClickListener(v -> onPdfButtonClicked());
+        pdfBtn.setOnClickListener(v -> onPdfButtonClicked());
+        applyMainScreenFonts();
         render("");
+    }
+
+    void showFontSelector() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+
+        ScrollView sc = new ScrollView(this);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(16), dp(14), dp(16), dp(10));
+        sc.addView(layout);
+
+        TextView title = new TextView(this);
+        title.setText("తెలుగు ఫాంట్ ఎంచుకోండి");
+        title.setTextSize(17.5f);
+        applyUiFont(title, true);
+        title.setTextColor(Color.rgb(18, 59, 104));
+        title.setPadding(0, 0, 0, dp(10));
+        layout.addView(title);
+
+        AlertDialog dialog = builder
+                .setView(sc)
+                .setNegativeButton("మూసివేయండి", (d, w) -> d.dismiss())
+                .create();
+
+        for (int i = 0; i < FONT_NAMES.length; i++) {
+            final int fIdx = i;
+            boolean isActive = (fIdx == selectedFontIdx);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            int cardBgColor = isActive
+                    ? Color.rgb(236, 253, 245)
+                    : (i % 2 == 1 ? Color.rgb(255, 253, 245) : Color.rgb(239, 246, 255));
+            GradientDrawable cardBg = bg(cardBgColor, dp(9));
+            cardBg.setStroke(dp(isActive ? 2 : 1), isActive ? green : Color.rgb(220, 226, 236));
+            card.setBackground(cardBg);
+            card.setPadding(dp(12), dp(9), dp(12), dp(9));
+            card.setClickable(true);
+
+            LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(-1, -2);
+            lpCard.setMargins(0, dp(3), 0, dp(3));
+            card.setLayoutParams(lpCard);
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+
+            TextView nameTv = new TextView(this);
+            nameTv.setText(FONT_NAMES[fIdx]);
+            nameTv.setTextSize(12);
+            nameTv.setTypeface(null, Typeface.BOLD);
+            nameTv.setTextColor(Color.rgb(18, 59, 104));
+            col.addView(nameTv);
+
+            TextView sampleTv = new TextView(this);
+            sampleTv.setText("ఇందూ జ్ఞానవేదిక - దేవాలయ రహస్యములు");
+            sampleTv.setTextSize(14);
+            sampleTv.setTextColor(purple);
+            boolean boldSample = (fIdx == 0 || fIdx == 3 || fIdx == 4);
+            sampleTv.setTypeface(loadFontTypeface(fIdx, boldSample), boldSample ? Typeface.BOLD : Typeface.NORMAL);
+            sampleTv.setPadding(0, dp(2), 0, 0);
+            col.addView(sampleTv);
+
+            card.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            if (isActive) {
+                TextView badge = new TextView(this);
+                badge.setText("✓ Active");
+                badge.setTextSize(11);
+                badge.setTypeface(null, Typeface.BOLD);
+                badge.setTextColor(green);
+                badge.setBackground(bg(Color.rgb(209, 250, 229), dp(10)));
+                badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+                card.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+            } else {
+                TextView dot = new TextView(this);
+                dot.setText("○");
+                dot.setTextSize(17);
+                dot.setTextColor(Color.rgb(148, 163, 184));
+                dot.setPadding(dp(6), 0, dp(2), 0);
+                card.addView(dot, new LinearLayout.LayoutParams(-2, -2));
+            }
+
+            card.setOnClickListener(cv -> {
+                saveSelectedFontPref(fIdx);
+                applyMainScreenFonts();
+                render(search.getText().toString());
+                dialog.dismiss();
+                Toast.makeText(this, "ఎంపిక చేసిన ఫాంట్: " + FONT_NAMES[fIdx], Toast.LENGTH_SHORT).show();
+            });
+
+            layout.addView(card);
+        }
+
+        dialog.setOnShowListener(d -> {
+            android.widget.Button neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) {
+                neg.setTextColor(Color.rgb(18, 59, 104));
+                applyUiFont(neg, true);
+            }
+        });
+        dialog.show();
     }
 
     void showLanguageSelector(Button langBtn) {
@@ -538,7 +776,11 @@ public class MainActivity extends Activity {
 
             // Book name rendered in its language's unique text color (Non-red)
             TextView name = tv(b.name, langColor);
-            name.setTypeface(null, Typeface.BOLD);
+            if (selectedLangIndex == 0) {
+                applyUiFont(name, true);
+            } else {
+                name.setTypeface(null, Typeface.BOLD);
+            }
 
             TextView price = tv("₹" + b.price, purple);
             price.setGravity(Gravity.CENTER);
@@ -678,7 +920,7 @@ public class MainActivity extends Activity {
         TextView cartTitle = new TextView(this);
         cartTitle.setText("ఎంపిక చేసిన గ్రంథములు");
         cartTitle.setTextSize(17);
-        cartTitle.setTypeface(null, Typeface.BOLD);
+        applyUiFont(cartTitle, true);
         cartTitle.setTextColor(Color.rgb(18, 59, 104));
         cartTitle.setPadding(0, 0, 0, dp(8));
         layout.addView(cartTitle);
@@ -691,7 +933,7 @@ public class MainActivity extends Activity {
         // Cart Total Price Text
         TextView cartTotalTxt = new TextView(this);
         cartTotalTxt.setTextSize(14.5f);
-        cartTotalTxt.setTypeface(null, Typeface.BOLD);
+        applyUiFont(cartTotalTxt, true);
         cartTotalTxt.setTextColor(purple);
         cartTotalTxt.setPadding(0, dp(8), 0, dp(12));
         cartTotalTxt.setGravity(Gravity.END);
@@ -714,7 +956,7 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("మీ వివరములు");
         title.setTextSize(15.5f);
-        title.setTypeface(null, Typeface.BOLD);
+        applyUiFont(title, true);
         title.setTextColor(Color.rgb(18, 59, 104));
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -762,74 +1004,95 @@ public class MainActivity extends Activity {
 
         layout.addView(infoHeaderRow);
 
+        int navyColor = Color.rgb(18, 59, 104);
+        GradientDrawable stdFieldBg = bg(Color.rgb(240, 243, 248), dp(6));
+        stdFieldBg.setStroke(dp(1), Color.rgb(203, 213, 225));
+
         TextView lblName = new TextView(this);
         lblName.setText("పేరు *");
         lblName.setTextSize(13);
-        lblName.setTextColor(Color.rgb(80, 80, 80));
+        applyUiFont(lblName, true);
+        lblName.setTextColor(Color.BLACK);
         lblName.setPadding(0, dp(2), 0, dp(2));
         layout.addView(lblName);
 
         EditText inputName = new EditText(this);
         inputName.setHint("ఉదా: ఎమ్. బాలయ్య బాబు");
+        inputName.setTextColor(Color.BLACK);
+        applyUiFont(inputName, false);
         inputName.setSingleLine(true);
-        inputName.setBackground(bg(Color.rgb(240, 243, 248), dp(6)));
+        inputName.setBackground(stdFieldBg.getConstantState().newDrawable().mutate());
         inputName.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.addView(inputName);
 
         TextView lblCommittee = new TextView(this);
         lblCommittee.setText("కమిటీ *");
         lblCommittee.setTextSize(13);
-        lblCommittee.setTextColor(Color.rgb(80, 80, 80));
+        applyUiFont(lblCommittee, true);
+        lblCommittee.setTextColor(Color.BLACK);
         lblCommittee.setPadding(0, dp(8), 0, dp(2));
         layout.addView(lblCommittee);
 
         EditText inputCommittee = new EditText(this);
         inputCommittee.setHint("ఉదా: తాడిపత్రి కమిటీ");
+        inputCommittee.setTextColor(Color.BLACK);
+        applyUiFont(inputCommittee, false);
         inputCommittee.setSingleLine(true);
-        inputCommittee.setBackground(bg(Color.rgb(240, 243, 248), dp(6)));
+        inputCommittee.setBackground(stdFieldBg.getConstantState().newDrawable().mutate());
         inputCommittee.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.addView(inputCommittee);
 
         TextView lblPhone = new TextView(this);
         lblPhone.setText("ఫోన్ నంబరు *");
         lblPhone.setTextSize(13);
-        lblPhone.setTextColor(Color.rgb(80, 80, 80));
+        applyUiFont(lblPhone, true);
+        lblPhone.setTextColor(Color.BLACK);
         lblPhone.setPadding(0, dp(8), 0, dp(2));
         layout.addView(lblPhone);
 
         EditText inputPhone = new EditText(this);
         inputPhone.setHint("ఉదా: 9160377268");
+        inputPhone.setTextColor(Color.BLACK);
+        applyUiFont(inputPhone, false);
         inputPhone.setSingleLine(true);
         inputPhone.setInputType(InputType.TYPE_CLASS_PHONE);
-        inputPhone.setBackground(bg(Color.rgb(240, 243, 248), dp(6)));
+        inputPhone.setBackground(stdFieldBg.getConstantState().newDrawable().mutate());
         inputPhone.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.addView(inputPhone);
 
         TextView lblAddress = new TextView(this);
-        lblAddress.setText("చిరునామా *");
+        lblAddress.setText("కమిటీ చిరునామా *");
         lblAddress.setTextSize(13);
-        lblAddress.setTextColor(Color.rgb(80, 80, 80));
+        applyUiFont(lblAddress, true);
+        lblAddress.setTextColor(Color.BLACK);
         lblAddress.setPadding(0, dp(8), 0, dp(2));
         layout.addView(lblAddress);
 
         EditText inputAddress = new EditText(this);
         inputAddress.setHint("ఉదా: తాడిపత్రి");
+        inputAddress.setTextColor(Color.BLACK);
+        applyUiFont(inputAddress, false);
         inputAddress.setLines(2);
-        inputAddress.setBackground(bg(Color.rgb(240, 243, 248), dp(6)));
+        inputAddress.setBackground(stdFieldBg.getConstantState().newDrawable().mutate());
         inputAddress.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.addView(inputAddress);
 
         TextView lblShippingAddress = new TextView(this);
-        lblShippingAddress.setText("షిప్పింగ్ చిరునామా (వేరే చిరునామా అయితే - ఐచ్ఛికం)");
-        lblShippingAddress.setTextSize(13);
-        lblShippingAddress.setTextColor(Color.rgb(80, 80, 80));
+        lblShippingAddress.setText("పంపవలసిన చిరునామా *");
+        lblShippingAddress.setTextSize(13.5f);
+        applyUiFont(lblShippingAddress, true);
+        lblShippingAddress.setTextColor(navyColor);
         lblShippingAddress.setPadding(0, dp(8), 0, dp(2));
         layout.addView(lblShippingAddress);
 
+        GradientDrawable shipFieldBg = bg(Color.rgb(238, 242, 248), dp(6));
+        shipFieldBg.setStroke(dp(1), Color.rgb(160, 182, 212));
         EditText inputShippingAddress = new EditText(this);
-        inputShippingAddress.setHint("వేరే చిరునామాకు పంపాలంటే ఇక్కడ నమోదు చేయండి");
+        inputShippingAddress.setHint("ఉదా: గ్రంథములు పంపవలసిన చిరునామా");
+        inputShippingAddress.setTextColor(Color.BLACK);
+        applyUiFont(inputShippingAddress, false);
         inputShippingAddress.setLines(2);
-        inputShippingAddress.setBackground(bg(Color.rgb(240, 243, 248), dp(6)));
+        inputShippingAddress.setBackground(shipFieldBg);
         inputShippingAddress.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.addView(inputShippingAddress);
 
@@ -875,8 +1138,8 @@ public class MainActivity extends Activity {
 
             if (currentTotalQty == 0) {
                 Toast.makeText(this, "దయచేసి కనీసం ఒక గ్రంథాన్ని ఎంచుకోండి", Toast.LENGTH_SHORT).show();
-            } else if (name.isEmpty() || committee.isEmpty() || phone.isEmpty() || address.isEmpty()) {
-                Toast.makeText(this, "దయచేసి అన్ని వివరాలను (పేరు, కమిటీ, ఫోన్ నంబరు, చిరునామా) నమోదు చేయండి", Toast.LENGTH_SHORT).show();
+            } else if (name.isEmpty() || committee.isEmpty() || phone.isEmpty() || address.isEmpty() || shippingAddress.isEmpty()) {
+                Toast.makeText(this, "దయచేసి అన్ని వివరాలను (పేరు, కమిటీ, ఫోన్ నంబరు, కమిటీ చిరునామా, పంపవలసిన చిరునామా) నమోదు చేయండి", Toast.LENGTH_SHORT).show();
             } else {
                 dialog.dismiss();
                 makePdf(name, committee, phone, address, shippingAddress);
@@ -1238,7 +1501,7 @@ public class MainActivity extends Activity {
                         TextView langBanner = new TextView(this);
                         langBanner.setText(String.format("భాష: %s", langDisplayName));
                         langBanner.setTextSize(13);
-                        langBanner.setTypeface(null, Typeface.BOLD);
+                        applyUiFont(langBanner, true);
                         langBanner.setTextColor(Color.rgb(255, 215, 0)); // Bright Yellow text
                         langBanner.setGravity(Gravity.CENTER); // Central alignment
                         langBanner.setBackground(bg(Color.rgb(18, 59, 104), dp(4))); // Dark Navy background
@@ -1265,7 +1528,8 @@ public class MainActivity extends Activity {
                     TextView nameTv = new TextView(this);
                     nameTv.setText(b.name);
                     nameTv.setTextSize(12.5f);
-                    nameTv.setTypeface(null, Typeface.BOLD);
+                    if (i == 0) applyUiFont(nameTv, true);
+                    else nameTv.setTypeface(null, Typeface.BOLD);
                     nameTv.setTextColor(langColors[i]); // Distinct language color
                     itemRow.addView(nameTv, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -1437,54 +1701,63 @@ public class MainActivity extends Activity {
         c.restore();
     }
 
+    static CharSequence boldLabelLine(String label, String value) {
+        SpannableStringBuilder ssb = new SpannableStringBuilder();
+        ssb.append(label);
+        ssb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ssb.append(value == null ? "" : value);
+        return ssb;
+    }
+
     /**
-     * Lays out the mobile-width (400 pt) order receipt and computes its exact content height.
-     * Pass a null canvas to measure total page height before calling PdfDocument.startPage.
+     * Lays out customer & shipping address section aligned flush with the books table (tableM .. W-tableM).
+     * "వివరములు:" and "పంపవలసిన చిరునామా:" share the same bold navy style; all other fields render in crisp black.
      */
-    int drawReceiptCustomerInfo(Canvas c, int W, int y, int innerM, int innerW,
+    int drawReceiptCustomerInfo(Canvas c, int W, int y, int tableM, int tableW,
                                 String name, String committee, String phone, String address,
                                 String shippingAddress, String dateStr,
                                 Paint pBold, Paint pDate, TextPaint tpInfo) {
         int navy = Color.rgb(18, 59, 104);
+        int tableRight = tableM + tableW;
         String ship = shippingAddress == null ? "" : shippingAddress.trim();
 
         if (ship.isEmpty()) {
             if (c != null) {
-                c.drawText("వివరములు:", innerM, y + 10, pBold);
-                c.drawText("తేదీ: " + dateStr, W - innerM, y + 10, pDate);
+                c.drawText("వివరములు:", tableM, y + 10, pBold);
+                c.drawText("తేదీ: " + dateStr, tableRight, y + 10, pDate);
             }
             y += 15;
 
-            StaticLayout infoRow1 = makeStaticLayout("పేరు: " + name + "   |   కమిటీ: " + committee, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
-            drawStaticLayout(c, infoRow1, innerM, y);
+            StaticLayout infoRow1 = makeStaticLayout("పేరు: " + name + "   |   కమిటీ: " + committee, tpInfo, tableW, Layout.Alignment.ALIGN_NORMAL);
+            drawStaticLayout(c, infoRow1, tableM, y);
             y += infoRow1.getHeight() + 2;
 
-            StaticLayout infoRow2 = makeStaticLayout("ఫోన్: " + phone + "   |   చిరునామా: " + address, tpInfo, innerW, Layout.Alignment.ALIGN_NORMAL);
-            drawStaticLayout(c, infoRow2, innerM, y);
+            StaticLayout infoRow2 = makeStaticLayout("ఫోన్: " + phone + "   |   కమిటీ చిరునామా: " + address, tpInfo, tableW, Layout.Alignment.ALIGN_NORMAL);
+            drawStaticLayout(c, infoRow2, tableM, y);
             y += infoRow2.getHeight() + 7;
             return y;
         }
 
-        // Split Customer Info into Left Half (Customer Details) & Right Half (Date/Time + Shipping Address)
+        // Split aligned Customer Details (left) & Date/Time + Compulsory Dispatch Address (right)
         int midX = W / 2;
-        int leftW = midX - innerM - 8;
-        int rightX = midX + 8;
-        int rightW = (W - innerM) - rightX;
+        int leftW = midX - tableM - 9;
+        int rightX = midX + 9;
+        int rightW = tableRight - rightX;
         int blockStartY = y;
 
         if (c != null) {
-            c.drawText("వివరములు:", innerM, y + 10, pBold);
+            c.drawText("వివరములు:", tableM, y + 10, pBold);
         }
         int leftY = y + 15;
-        String[] leftLines = {
-                "పేరు: " + name,
-                "కమిటీ: " + committee,
-                "ఫోన్: " + phone,
-                "చిరునామా: " + address
+        CharSequence[] leftLines = {
+                boldLabelLine("పేరు: ", name),
+                boldLabelLine("కమిటీ: ", committee),
+                boldLabelLine("ఫోన్: ", phone),
+                boldLabelLine("కమిటీ చిరునామా: ", address)
         };
         for (int idx = 0; idx < leftLines.length; idx++) {
             StaticLayout rowLayout = makeStaticLayout(leftLines[idx], tpInfo, leftW, Layout.Alignment.ALIGN_NORMAL);
-            drawStaticLayout(c, rowLayout, innerM, leftY);
+            drawStaticLayout(c, rowLayout, tableM, leftY);
             leftY += rowLayout.getHeight() + (idx < leftLines.length - 1 ? 2 : 0);
         }
 
@@ -1493,26 +1766,38 @@ public class MainActivity extends Activity {
         if (c != null) {
             c.drawText("తేదీ: " + dateStr, rightX, y + 10, pDateLeft);
         }
-        int rightY = y + 16;
+        int rightY = y + 15;
 
         TextPaint tpShipLabel = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tpShipLabel.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tpShipLabel.setTextSize(9.5f);
+        applyPdfFont(tpShipLabel, true);
+        tpShipLabel.setTextSize(10f);
         tpShipLabel.setColor(navy);
 
-        StaticLayout shipLblLayout = makeStaticLayout("షిప్పింగ్ చిరునామా:", tpShipLabel, rightW, Layout.Alignment.ALIGN_NORMAL);
-        drawStaticLayout(c, shipLblLayout, rightX, rightY);
-        rightY += shipLblLayout.getHeight() + 2;
+        StaticLayout shipLblLayout = makeStaticLayout("పంపవలసిన చిరునామా:", tpShipLabel, rightW - 12, Layout.Alignment.ALIGN_NORMAL);
+        StaticLayout shipValLayout = makeStaticLayout(ship, tpInfo, rightW - 12, Layout.Alignment.ALIGN_NORMAL);
+        int shipCardH = 5 + shipLblLayout.getHeight() + 2 + shipValLayout.getHeight() + 5;
 
-        StaticLayout shipValLayout = makeStaticLayout(ship, tpInfo, rightW, Layout.Alignment.ALIGN_NORMAL);
-        drawStaticLayout(c, shipValLayout, rightX, rightY);
-        rightY += shipValLayout.getHeight();
+        if (c != null) {
+            Paint pShipBg = new Paint();
+            pShipBg.setColor(Color.rgb(244, 247, 252));
+            c.drawRect(rightX, rightY, tableRight, rightY + shipCardH, pShipBg);
 
-        int blockEndY = Math.max(leftY, rightY) + 7;
+            Paint pShipStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pShipStroke.setStyle(Paint.Style.STROKE);
+            pShipStroke.setColor(Color.rgb(203, 213, 225));
+            pShipStroke.setStrokeWidth(0.9f);
+            c.drawRect(rightX, rightY, tableRight, rightY + shipCardH, pShipStroke);
+        }
+
+        drawStaticLayout(c, shipLblLayout, rightX + 6, rightY + 5);
+        drawStaticLayout(c, shipValLayout, rightX + 6, rightY + 5 + shipLblLayout.getHeight() + 2);
+        rightY += shipCardH;
+
+        int blockEndY = Math.max(leftY, rightY) + 8;
         if (c != null) {
             Paint pHalfDiv = new Paint(Paint.ANTI_ALIAS_FLAG);
-            pHalfDiv.setColor(Color.rgb(215, 222, 232));
-            pHalfDiv.setStrokeWidth(0.8f);
+            pHalfDiv.setColor(Color.rgb(203, 213, 225));
+            pHalfDiv.setStrokeWidth(0.9f);
             c.drawLine(midX, blockStartY, midX, blockEndY - 3, pHalfDiv);
         }
         return blockEndY;
@@ -1521,54 +1806,50 @@ public class MainActivity extends Activity {
     int layoutMobileReceiptPdf(Canvas c, int W, String name, String committee, String phone, String address, String shippingAddress, String dateStr) {
         int navy = Color.rgb(18, 59, 104);
         int M = 12;
-        int innerM = 16;
         int contentW = W - 2 * M;
-        int innerW = W - 2 * innerM;
 
-        // Centered narrower table with generous left/right margin and clear row structure
-        int tableM = 28;
-        int tableRight = W - tableM;         // 372
-        int tableW = W - 2 * tableM;         // 344
-        int tablePad = 6;
-        int tNoX = tableM + tablePad;        // 34
-        int tColSep1 = tableM + 32;          // 60 (between క్ర.సం and గ్రంథం పేరు)
-        int tNameX = tColSep1 + 5;           // 65
-        int tColSep2 = tableRight - 156;     // 216 (between గ్రంథం పేరు and ధర)
-        int tNameW = tColSep2 - tNameX - 5;  // 146
-        int tColSep3 = tableRight - 110;     // 262 (between ధర and సంఖ్య)
-        int tPriceRightX = tColSep3 - 6;     // 256
-        int tColSep4 = tableRight - 64;      // 308 (between సంఖ్య and మొత్తం)
-        int tQtyRightX = tColSep4 - 6;       // 302
-        int tTotalRightX = tableRight - tablePad; // 366
-        int tInnerW = tableW - 2 * tablePad; // 332
+        // Aligned geometry: Customer Info, 5-Col Books List Table & Grand Total all span tableM..tableRight (20..380)
+        int tableM = 20;
+        int tableRight = W - tableM;         // 380
+        int tableW = W - 2 * tableM;         // 360
+        int tColSep1 = tableM + 32;          // 52 (క్ర.సం width = 32)
+        int tNoCenterX = (tableM + tColSep1) / 2; // 36
+        int tNameX = tColSep1 + 7;           // 59
+        int tColSep2 = tColSep1 + 180;       // 232 (గ్రంథం పేరు width = 180)
+        int tNameW = tColSep2 - tNameX - 6;  // 167
+        int tColSep3 = tColSep2 + 46;        // 278 (ధర width = 46)
+        int tPriceRightX = tColSep3 - 6;     // 272
+        int tColSep4 = tColSep3 + 44;        // 322 (సంఖ్య width = 44)
+        int tQtyCenterX = (tColSep3 + tColSep4) / 2; // 300
+        int tTotalRightX = tableRight - 6;   // 374 (మొత్తం width = 58)
 
         if (c != null) c.drawColor(Color.WHITE);
 
         TextPaint tpTitle = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tpTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        applyPdfFont(tpTitle, true);
         tpTitle.setTextSize(16f);
         tpTitle.setColor(navy);
 
         TextPaint tpSub = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tpSub.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tpSub.setTextSize(9.5f);
+        applyPdfFont(tpSub, true);
+        tpSub.setTextSize(9.2f);
         tpSub.setColor(green);
 
         TextPaint tpInfo = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tpInfo.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        tpInfo.setTextSize(9.5f);
-        tpInfo.setColor(Color.rgb(30, 30, 30));
+        applyPdfFont(tpInfo, false);
+        tpInfo.setTextSize(9.2f);
+        tpInfo.setColor(Color.BLACK);
 
         Paint pBold = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pBold.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        applyPdfFont(pBold, true);
         pBold.setTextSize(10f);
         pBold.setColor(navy);
 
         Paint pDate = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pDate.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        applyPdfFont(pDate, false);
         pDate.setTextSize(8.5f);
         pDate.setTextAlign(Paint.Align.RIGHT);
-        pDate.setColor(Color.rgb(75, 85, 99));
+        pDate.setColor(Color.BLACK);
 
         Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
         pLine.setColor(Color.rgb(200, 200, 200));
@@ -1576,18 +1857,22 @@ public class MainActivity extends Activity {
 
         Paint pTableBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
         pTableBorder.setColor(Color.rgb(203, 213, 225));
-        pTableBorder.setStrokeWidth(0.8f);
+        pTableBorder.setStrokeWidth(0.9f);
 
         Paint pColHairline = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pColHairline.setColor(Color.rgb(222, 228, 238));
+        pColHairline.setColor(Color.rgb(220, 227, 238));
         pColHairline.setStrokeWidth(0.7f);
 
+        Paint pHdrHairline = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pHdrHairline.setColor(Color.argb(65, 255, 255, 255));
+        pHdrHairline.setStrokeWidth(0.7f);
+
         Paint pAltRow = new Paint();
-        pAltRow.setColor(Color.rgb(244, 247, 252));
+        pAltRow.setColor(Color.rgb(245, 248, 253));
 
         int y = 14;
 
-        // Document Title & Subtitle (wrapped safely within mobile width)
+        // Document Title & Subtitle
         StaticLayout titleLayout = makeStaticLayout("ఇందూ జ్ఞానవేదిక ప్రచురణలు", tpTitle, contentW, Layout.Alignment.ALIGN_CENTER);
         drawStaticLayout(c, titleLayout, M, y);
         y += titleLayout.getHeight() + 2;
@@ -1596,13 +1881,13 @@ public class MainActivity extends Activity {
         drawStaticLayout(c, subLayout, M, y);
         y += subLayout.getHeight() + 6;
 
-        if (c != null) c.drawLine(M, y, W - M, y, pLine);
+        if (c != null) c.drawLine(tableM, y, tableRight, y, pLine);
         y += 8;
 
-        // Customer Info Section (supports optional right-half Shipping Address below Date & Time)
-        y = drawReceiptCustomerInfo(c, W, y, innerM, innerW, name, committee, phone, address, shippingAddress, dateStr, pBold, pDate, tpInfo);
+        // Aligned Customer & Shipping Address Section (tableM .. tableRight)
+        y = drawReceiptCustomerInfo(c, W, y, tableM, tableW, name, committee, phone, address, shippingAddress, dateStr, pBold, pDate, tpInfo);
 
-        if (c != null) c.drawLine(M, y, W - M, y, pLine);
+        if (c != null) c.drawLine(tableM, y, tableRight, y, pLine);
         y += 10;
 
         int grandTotal = 0;
@@ -1615,7 +1900,7 @@ public class MainActivity extends Activity {
         pLangBg.setColor(navy);
 
         Paint pLangTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pLangTxt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        applyPdfFont(pLangTxt, true);
         pLangTxt.setTextSize(10f);
         pLangTxt.setTextAlign(Paint.Align.CENTER);
         pLangTxt.setColor(Color.rgb(255, 215, 0));
@@ -1624,9 +1909,12 @@ public class MainActivity extends Activity {
         pHeaderBg.setColor(purple);
 
         Paint pHeaderLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pHeaderLeft.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        pHeaderLeft.setTextSize(9f);
+        applyPdfFont(pHeaderLeft, true);
+        pHeaderLeft.setTextSize(8.7f);
         pHeaderLeft.setColor(Color.WHITE);
+
+        Paint pHeaderCenter = new Paint(pHeaderLeft);
+        pHeaderCenter.setTextAlign(Paint.Align.CENTER);
 
         Paint pHeaderRight = new Paint(pHeaderLeft);
         pHeaderRight.setTextAlign(Paint.Align.RIGHT);
@@ -1644,13 +1932,22 @@ public class MainActivity extends Activity {
             String pdfLangHeader = pdfLangTitles[i];
 
             TextPaint tpRowName = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            tpRowName.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            tpRowName.setTextSize(9.5f);
+            if (i == 0) applyPdfFont(tpRowName, true);
+            else tpRowName.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            tpRowName.setTextSize(9.1f);
             tpRowName.setColor(pdfLangColor);
 
+            Paint pRowCenter = new Paint(Paint.ANTI_ALIAS_FLAG);
+            if (i == 0) applyPdfFont(pRowCenter, true);
+            else pRowCenter.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            pRowCenter.setTextSize(9.1f);
+            pRowCenter.setTextAlign(Paint.Align.CENTER);
+            pRowCenter.setColor(pdfLangColor);
+
             Paint pRowRight = new Paint(Paint.ANTI_ALIAS_FLAG);
-            pRowRight.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            pRowRight.setTextSize(9.5f);
+            if (i == 0) applyPdfFont(pRowRight, true);
+            else pRowRight.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            pRowRight.setTextSize(9.1f);
             pRowRight.setTextAlign(Paint.Align.RIGHT);
             pRowRight.setColor(pdfLangColor);
 
@@ -1659,20 +1956,24 @@ public class MainActivity extends Activity {
 
                 if (!sectionHeaderDrawn) {
                     if (c != null) {
-                        c.drawRect(tableM, y, tableRight, y + 18, pLangBg);
-                        c.drawText(pdfLangHeader, W / 2f, y + 13, pLangTxt);
+                        c.drawRect(tableM, y, tableRight, y + 19, pLangBg);
+                        c.drawText(pdfLangHeader, W / 2f, y + 13.5f, pLangTxt);
                     }
-                    y += 20;
+                    y += 19;
 
                     if (c != null) {
-                        c.drawRect(tableM, y, tableRight, y + 18, pHeaderBg);
-                        c.drawText("క్ర.సం", tNoX, y + 13, pHeaderLeft);
-                        c.drawText("గ్రంథం పేరు", tNameX, y + 13, pHeaderLeft);
-                        c.drawText("ధర", tPriceRightX, y + 13, pHeaderRight);
-                        c.drawText("సంఖ్య", tQtyRightX, y + 13, pHeaderRight);
-                        c.drawText("మొత్తం", tTotalRightX, y + 13, pHeaderRight);
+                        c.drawRect(tableM, y, tableRight, y + 19, pHeaderBg);
+                        c.drawText("క్ర.సం", tNoCenterX, y + 13.5f, pHeaderCenter);
+                        c.drawText("గ్రంథం పేరు", tNameX, y + 13.5f, pHeaderLeft);
+                        c.drawText("ధర", tPriceRightX, y + 13.5f, pHeaderRight);
+                        c.drawText("సంఖ్య", tQtyCenterX, y + 13.5f, pHeaderCenter);
+                        c.drawText("మొత్తం", tTotalRightX, y + 13.5f, pHeaderRight);
+                        c.drawLine(tColSep1, y, tColSep1, y + 19, pHdrHairline);
+                        c.drawLine(tColSep2, y, tColSep2, y + 19, pHdrHairline);
+                        c.drawLine(tColSep3, y, tColSep3, y + 19, pHdrHairline);
+                        c.drawLine(tColSep4, y, tColSep4, y + 19, pHdrHairline);
                     }
-                    y += 18;
+                    y += 19;
                     sectionRowsTopY = y;
                     sectionHeaderDrawn = true;
                 }
@@ -1684,17 +1985,17 @@ public class MainActivity extends Activity {
                 grandCount += b.qty;
 
                 StaticLayout nameLayout = makeStaticLayout(b.name, tpRowName, tNameW, Layout.Alignment.ALIGN_NORMAL);
-                int rowBoxH = nameLayout.getHeight() + 8;
+                int rowBoxH = nameLayout.getHeight() + 10;
 
                 if (c != null) {
                     if (rowIdx % 2 == 1) {
                         c.drawRect(tableM, y, tableRight, y + rowBoxH, pAltRow);
                     }
-                    float baseY = y + 4 + nameLayout.getLineBaseline(0);
-                    c.drawText(String.valueOf(serialNo), tNoX, baseY, tpRowName);
-                    drawStaticLayout(c, nameLayout, tNameX, y + 4);
+                    float baseY = y + 5 + nameLayout.getLineBaseline(0);
+                    c.drawText(String.valueOf(serialNo), tNoCenterX, baseY, pRowCenter);
+                    drawStaticLayout(c, nameLayout, tNameX, y + 5);
                     c.drawText("₹" + b.price, tPriceRightX, baseY, pRowRight);
-                    c.drawText(String.valueOf(b.qty), tQtyRightX, baseY, pRowRight);
+                    c.drawText(String.valueOf(b.qty), tQtyCenterX, baseY, pRowCenter);
                     c.drawText("₹" + rowTotal, tTotalRightX, baseY, pRowRight);
                     c.drawLine(tableM, y + rowBoxH, tableRight, y + rowBoxH, pTableBorder);
                 }
@@ -1713,29 +2014,39 @@ public class MainActivity extends Activity {
             }
 
             if (sectionHeaderDrawn && activeLanguagesCount > 1) {
-                y += 14;
+                y += 4;
                 if (c != null) {
+                    Paint pSubBg = new Paint();
+                    pSubBg.setColor(Color.rgb(236, 253, 245));
+                    c.drawRect(tableM, y, tableRight, y + 20, pSubBg);
+
+                    Paint pSubBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    pSubBorder.setStyle(Paint.Style.STROKE);
+                    pSubBorder.setColor(Color.rgb(167, 243, 208));
+                    pSubBorder.setStrokeWidth(0.9f);
+                    c.drawRect(tableM, y, tableRight, y + 20, pSubBorder);
+
                     Paint pSubLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    pSubLeft.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                    applyPdfFont(pSubLeft, true);
                     pSubLeft.setTextSize(9.5f);
                     pSubLeft.setColor(green);
 
                     Paint pSubRight = new Paint(pSubLeft);
                     pSubRight.setTextAlign(Paint.Align.RIGHT);
 
-                    c.drawText(pdfLangHeader + " మొత్తం: " + langSubCount + " గ్రంథములు", tNoX, y, pSubLeft);
-                    c.drawText("₹" + String.format(Locale.US, "%,d", langSubTotal) + ".00", tTotalRightX, y, pSubRight);
+                    c.drawText(pdfLangHeader + " మొత్తం: " + langSubCount + " గ్రంథములు", tableM + 10, y + 14, pSubLeft);
+                    c.drawText("₹" + String.format(Locale.US, "%,d", langSubTotal) + ".00", tableRight - 10, y + 14, pSubRight);
                 }
-                y += 12;
+                y += 28;
+            } else if (sectionHeaderDrawn) {
+                y += 8;
             }
         }
 
-        // Grand Total Box aligned to table width
-        y += 8;
-
+        // Grand Total Box aligned flush with table (tableM .. tableRight)
         Paint pGrandLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pGrandLeft.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        pGrandLeft.setTextSize(10f);
+        applyPdfFont(pGrandLeft, true);
+        pGrandLeft.setTextSize(9.8f);
         pGrandLeft.setColor(purple);
 
         Paint pGrandRight = new Paint(pGrandLeft);
@@ -1743,19 +2054,26 @@ public class MainActivity extends Activity {
 
         String grandCountStr = "మొత్తం అన్ని గ్రంథములు: " + grandCount;
         String grandTotalStr = "మొత్తం వెల: ₹" + String.format(Locale.US, "%,d", grandTotal) + ".00";
-        boolean singleGrandRow = pGrandLeft.measureText(grandCountStr) + pGrandRight.measureText(grandTotalStr) + 10 <= tInnerW;
-        int boxH = singleGrandRow ? 24 : 38;
+        boolean singleGrandRow = pGrandLeft.measureText(grandCountStr) + pGrandRight.measureText(grandTotalStr) + 28 <= tableW;
+        int boxH = singleGrandRow ? 25 : 40;
 
         if (c != null) {
             Paint pTotalBg = new Paint();
             pTotalBg.setColor(Color.rgb(243, 238, 255));
             c.drawRect(tableM, y, tableRight, y + boxH, pTotalBg);
+
+            Paint pTotalBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pTotalBorder.setStyle(Paint.Style.STROKE);
+            pTotalBorder.setColor(Color.rgb(196, 181, 253));
+            pTotalBorder.setStrokeWidth(0.9f);
+            c.drawRect(tableM, y, tableRight, y + boxH, pTotalBorder);
+
             if (singleGrandRow) {
-                c.drawText(grandCountStr, tNoX, y + 16, pGrandLeft);
-                c.drawText(grandTotalStr, tTotalRightX, y + 16, pGrandRight);
+                c.drawText(grandCountStr, tableM + 10, y + 16.5f, pGrandLeft);
+                c.drawText(grandTotalStr, tableRight - 10, y + 16.5f, pGrandRight);
             } else {
-                c.drawText(grandCountStr, tNoX, y + 15, pGrandLeft);
-                c.drawText(grandTotalStr, tTotalRightX, y + 31, pGrandRight);
+                c.drawText(grandCountStr, tableM + 10, y + 15, pGrandLeft);
+                c.drawText(grandTotalStr, tableRight - 10, y + 32, pGrandRight);
             }
         }
 
