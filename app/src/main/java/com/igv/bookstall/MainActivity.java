@@ -918,74 +918,145 @@ public class MainActivity extends Activity {
 
         scrollView.smoothScrollTo(0, Math.max(0, headerAnchor.getTop() - dp(6)));
         inputName.post(() -> {
-            ListPopupWindow popup = new ListPopupWindow(this);
-            popup.setAnchorView(inputName);
-            int width = inputName.getWidth();
-            if (width > 0) popup.setWidth(width);
-            popup.setModal(true);
-            popup.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NOT_NEEDED);
+            int width = Math.max(inputName.getWidth(), dp(260));
 
-            BaseAdapter adapter = new BaseAdapter() {
-                public int getCount() { return profiles.size(); }
-                public Object getItem(int position) { return profiles.get(position); }
-                public long getItemId(int position) { return position; }
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable cardBg = bg(Color.WHITE, dp(10));
+            cardBg.setStroke(dp(1), Color.rgb(190, 200, 218));
+            card.setBackground(cardBg);
 
-                public View getView(int position, View convertView, ViewGroup parent) {
-                    LinearLayout row = new LinearLayout(MainActivity.this);
+            // Pinned top toolbar: Select All | Delete | Close
+            LinearLayout topBar = new LinearLayout(this);
+            topBar.setOrientation(LinearLayout.HORIZONTAL);
+            topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setBackgroundColor(Color.rgb(238, 242, 248));
+            topBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+            CheckBox cbSelectAll = new CheckBox(this);
+            cbSelectAll.setText("Select All");
+            cbSelectAll.setTextSize(12.5f);
+            cbSelectAll.setTypeface(null, Typeface.BOLD);
+            cbSelectAll.setTextColor(Color.rgb(18, 59, 104));
+            topBar.addView(cbSelectAll, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            TextView deleteSelectedBtn = new TextView(this);
+            deleteSelectedBtn.setText("Delete");
+            deleteSelectedBtn.setTextSize(12);
+            deleteSelectedBtn.setTypeface(null, Typeface.BOLD);
+            deleteSelectedBtn.setTextColor(Color.WHITE);
+            deleteSelectedBtn.setGravity(Gravity.CENTER);
+            deleteSelectedBtn.setBackground(bg(Color.rgb(220, 38, 38), dp(12)));
+            deleteSelectedBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+            deleteSelectedBtn.setClickable(true);
+            topBar.addView(deleteSelectedBtn, new LinearLayout.LayoutParams(-2, -2));
+
+            TextView closeBtn = new TextView(this);
+            closeBtn.setText("✕");
+            closeBtn.setTextSize(14);
+            closeBtn.setTypeface(null, Typeface.BOLD);
+            closeBtn.setTextColor(Color.rgb(95, 103, 115));
+            closeBtn.setGravity(Gravity.CENTER);
+            closeBtn.setPadding(dp(10), dp(4), dp(4), dp(4));
+            closeBtn.setClickable(true);
+            topBar.addView(closeBtn, new LinearLayout.LayoutParams(-2, -2));
+
+            card.addView(topBar);
+
+            View topSep = new View(this);
+            topSep.setBackgroundColor(Color.rgb(203, 213, 225));
+            card.addView(topSep, new LinearLayout.LayoutParams(-1, dp(1)));
+
+            ScrollView listScroll = new ScrollView(this) {
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    int mode = MeasureSpec.getMode(heightMeasureSpec);
+                    int size = MeasureSpec.getSize(heightMeasureSpec);
+                    int maxPx = dp(240);
+                    if (mode == MeasureSpec.UNSPECIFIED || size > maxPx) {
+                        heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxPx, MeasureSpec.AT_MOST);
+                    }
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                }
+            };
+
+            LinearLayout rowsLayout = new LinearLayout(this);
+            rowsLayout.setOrientation(LinearLayout.VERTICAL);
+            listScroll.addView(rowsLayout);
+            card.addView(listScroll);
+
+            PopupWindow popup = new PopupWindow(card, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(8));
+            popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+
+            closeBtn.setOnClickListener(cv -> popup.dismiss());
+
+            ArrayList<Boolean> selectedFlags = new ArrayList<>();
+            for (int i = 0; i < profiles.size(); i++) selectedFlags.add(false);
+            final boolean[] syncLock = {false};
+
+            Runnable updateSelectBar = () -> {
+                int selCount = 0;
+                for (boolean f : selectedFlags) if (f) selCount++;
+                syncLock[0] = true;
+                cbSelectAll.setChecked(!profiles.isEmpty() && selCount == profiles.size());
+                syncLock[0] = false;
+                deleteSelectedBtn.setText(selCount > 0 ? "Delete (" + selCount + ")" : "Delete");
+            };
+
+            Runnable[] rebuildRowsHolder = new Runnable[1];
+            rebuildRowsHolder[0] = () -> {
+                rowsLayout.removeAllViews();
+                for (int i = 0; i < profiles.size(); i++) {
+                    final int idx = i;
+                    JSONObject obj = profiles.get(idx);
+
+                    LinearLayout row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(dp(12), dp(9), dp(8), dp(9));
-                    row.setBackgroundColor(position % 2 == 0 ? Color.WHITE : Color.rgb(245, 247, 253));
+                    row.setPadding(dp(6), dp(8), dp(6), dp(8));
+                    row.setBackgroundColor(idx % 2 == 0 ? Color.WHITE : Color.rgb(245, 247, 253));
 
-                    JSONObject obj = profiles.get(position);
-                    String pName = obj.optString("name");
-                    String pCommittee = obj.optString("committee");
-                    String pPhone = obj.optString("phone");
+                    CheckBox cb = new CheckBox(this);
+                    cb.setChecked(selectedFlags.get(idx));
+                    cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                        if (syncLock[0]) return;
+                        selectedFlags.set(idx, isChecked);
+                        updateSelectBar.run();
+                    });
+                    row.addView(cb);
 
-                    LinearLayout col = new LinearLayout(MainActivity.this);
+                    LinearLayout col = new LinearLayout(this);
                     col.setOrientation(LinearLayout.VERTICAL);
+                    col.setPadding(dp(4), 0, dp(4), 0);
+                    col.setClickable(true);
 
-                    TextView tvName = new TextView(MainActivity.this);
-                    tvName.setText(pName);
+                    TextView tvName = new TextView(this);
+                    tvName.setText(obj.optString("name"));
                     tvName.setTextSize(14);
                     tvName.setTypeface(null, Typeface.BOLD);
                     tvName.setTextColor(Color.rgb(18, 59, 104));
                     col.addView(tvName);
 
                     StringBuilder subText = new StringBuilder();
+                    String pCommittee = obj.optString("committee");
+                    String pPhone = obj.optString("phone");
                     if (!pCommittee.isEmpty()) subText.append(pCommittee);
                     if (!pPhone.isEmpty()) {
                         if (subText.length() > 0) subText.append(" • ");
                         subText.append(pPhone);
                     }
                     if (subText.length() > 0) {
-                        TextView tvSub = new TextView(MainActivity.this);
+                        TextView tvSub = new TextView(this);
                         tvSub.setText(subText.toString());
                         tvSub.setTextSize(11.5f);
                         tvSub.setTextColor(Color.rgb(95, 103, 115));
                         col.addView(tvSub);
                     }
-                    row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                    TextView delBtn = new TextView(MainActivity.this);
-                    delBtn.setText("🗑");
-                    delBtn.setTextSize(14);
-                    delBtn.setGravity(Gravity.CENTER);
-                    delBtn.setPadding(dp(8), dp(4), dp(6), dp(4));
-                    delBtn.setClickable(true);
-                    delBtn.setOnClickListener(dv -> {
-                        profiles.remove(position);
-                        writeSavedCustomerProfiles(profiles);
-                        if (profiles.isEmpty()) {
-                            popup.dismiss();
-                            Toast.makeText(MainActivity.this, "అన్ని సేవ్ చేసిన వివరాలు తొలగించబడ్డాయి", Toast.LENGTH_SHORT).show();
-                        } else {
-                            notifyDataSetChanged();
-                        }
-                    });
-                    row.addView(delBtn);
-
-                    row.setOnClickListener(rv -> {
+                    col.setOnClickListener(rv -> {
                         inputName.setText(obj.optString("name"));
                         inputName.setSelection(inputName.getText().length());
                         inputCommittee.setText(obj.optString("committee"));
@@ -994,13 +1065,71 @@ public class MainActivity extends Activity {
                         inputShippingAddress.setText(obj.optString("shippingAddress"));
                         popup.dismiss();
                     });
+                    row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                    return row;
+                    TextView delBtn = new TextView(this);
+                    delBtn.setText("🗑");
+                    delBtn.setTextSize(14);
+                    delBtn.setGravity(Gravity.CENTER);
+                    delBtn.setPadding(dp(6), dp(4), dp(6), dp(4));
+                    delBtn.setClickable(true);
+                    delBtn.setOnClickListener(dv -> {
+                        profiles.remove(idx);
+                        selectedFlags.remove(idx);
+                        writeSavedCustomerProfiles(profiles);
+                        if (profiles.isEmpty()) {
+                            popup.dismiss();
+                            Toast.makeText(this, "అన్ని సేవ్ చేసిన వివరాలు తొలగించబడ్డాయి", Toast.LENGTH_SHORT).show();
+                        } else {
+                            updateSelectBar.run();
+                            rebuildRowsHolder[0].run();
+                        }
+                    });
+                    row.addView(delBtn);
+
+                    rowsLayout.addView(row);
+                    if (idx < profiles.size() - 1) {
+                        View rowSep = new View(this);
+                        rowSep.setBackgroundColor(Color.rgb(226, 232, 240));
+                        rowsLayout.addView(rowSep, new LinearLayout.LayoutParams(-1, dp(1)));
+                    }
                 }
             };
 
-            popup.setAdapter(adapter);
-            popup.show();
+            cbSelectAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (syncLock[0]) return;
+                for (int i = 0; i < selectedFlags.size(); i++) selectedFlags.set(i, isChecked);
+                updateSelectBar.run();
+                rebuildRowsHolder[0].run();
+            });
+
+            deleteSelectedBtn.setOnClickListener(dv -> {
+                int deleted = 0;
+                for (int i = profiles.size() - 1; i >= 0; i--) {
+                    if (selectedFlags.get(i)) {
+                        profiles.remove(i);
+                        selectedFlags.remove(i);
+                        deleted++;
+                    }
+                }
+                if (deleted == 0) {
+                    Toast.makeText(this, "తొలగించడానికి కనీసం ఒక పేరును ఎంచుకోండి", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                writeSavedCustomerProfiles(profiles);
+                if (profiles.isEmpty()) {
+                    popup.dismiss();
+                    Toast.makeText(this, "అన్ని సేవ్ చేసిన వివరాలు తొలగించబడ్డాయి", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "ఎంపిక చేసిన " + deleted + " వివరాలు తొలగించబడ్డాయి", Toast.LENGTH_SHORT).show();
+                    updateSelectBar.run();
+                    rebuildRowsHolder[0].run();
+                }
+            });
+
+            updateSelectBar.run();
+            rebuildRowsHolder[0].run();
+            popup.showAsDropDown(inputName, 0, dp(2));
         });
     }
 
